@@ -64,13 +64,31 @@ button.item.locked { opacity: .65; }
   padding: 10px; font-size: 16px; background: #2d9d5f; color: #fff;
   border: none; border-radius: 10px; cursor: pointer;
 }
+/* ---------- Loja com provador ---------- */
+#shopPreview { background: #8ecae6; margin: 6px 0 2px; }
+#tryLabel { margin: 4px 0; font-size: 14px; font-weight: bold; color: #2d6a4f; min-height: 18px; }
+button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; background: #f1f1f1; cursor: pointer; font-size: 13px; margin-bottom: 6px; }
+.shopRows { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
+.shopRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: #f8f8f8; border: 1px solid #ddd; border-radius: 8px; padding: 5px 8px; font-size: 13px; }
+.shopRow.trying { border-color: #2d9d5f; background: #d8f3dc; }
+.shopRow .shopName { flex: 1; min-width: 120px; }
+.shopState { font-weight: bold; color: #2d6a4f; }
+.shopRow button.try, .shopRow button.buy { padding: 5px 10px; border-radius: 8px; border: none; cursor: pointer; font-size: 13px; }
+.shopRow button.try { background: #ffd23e; color: #333; font-weight: bold; }
+.shopRow button.buy { background: #2d9d5f; color: #fff; font-weight: bold; }
+
+/* ---------- Menu do xamã: canto superior direito, recolhível ---------- */
 #shamanMenu {
-  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 10;
-  background: rgba(255, 210, 62, .95); border: 2px solid #8b5a2b; border-radius: 10px;
-  padding: 8px 12px; font-size: 14px;
+  position: absolute; top: 56px; right: 10px; z-index: 30; width: 240px;
+  background: rgba(255, 210, 62, .97); border: 2px solid #8b5a2b; border-radius: 10px;
+  padding: 8px 10px; font-size: 14px;
 }
-#shamanMenu button { margin: 0 3px; padding: 5px 9px; border-radius: 8px; cursor: pointer; }
+#shamanMenu .shamanHead { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: bold; }
+#shamanMenu .shamanHead button { padding: 4px 8px; border-radius: 8px; border: none; background: #2d6a4f; color: #fff; cursor: pointer; font-size: 13px; }
+#shamanMenu .shamanBody { margin-top: 8px; }
+#shamanMenu .shamanBody button { margin: 2px; padding: 5px 9px; border-radius: 8px; cursor: pointer; }
 #shamanMenu button.sel { background: #2d6a4f; color: #fff; }
+#shamanMenu .shamanHint { margin: 6px 0 0; font-size: 12px; color: #5b3a1e; }
 
 #scoreboard {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 60;
@@ -83,13 +101,15 @@ button.item.locked { opacity: .65; }
 #scoreboard tr.leader { background: #fff3bf; font-weight: bold; }
 
 #banner {
-  position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 40;
+  position: absolute; top: 56px; left: 12px; z-index: 40;
   background: rgba(255, 210, 62, .95); padding: 10px 18px; border-radius: 10px;
-  font-weight: bold; font-size: 15px; max-width: 80vw; text-align: center;
+  font-weight: bold; font-size: 15px; max-width: 55vw; text-align: left;
+  pointer-events: none; /* aviso nunca bloqueia toque/clique no jogo */
 }
 #toast {
   position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 40;
   background: rgba(0,0,0,.75); color: #fff; padding: 8px 16px; border-radius: 10px; font-size: 14px;
+  pointer-events: none; /* aviso nunca bloqueia toque/clique no jogo */
 }
 
 /* ---------- Controles de toque (só em telas de toque) ---------- */
@@ -118,4 +138,15 @@ button.item.locked { opacity: .65; }
 #touchJump {
   width: 96px; height: 96px; font-size: 18px; font-weight: bold;
   background: rgba(45,157,95,.75);
+}
+
+/* ---------- Celular: HUD e menu do xamã (no FIM do arquivo, para
+   valerem sobre as regras base acima) ---------- */
+@media (max-width: 600px) {
+  /* HUD quebra em 2 linhas no celular em vez de cortar o botão da loja */
+  #hud { flex-wrap: wrap; gap: 6px 10px; font-size: 13px; padding: 6px 10px; }
+  /* Menu do xamã: canto direito, abaixo do HUD (que é mais alto no celular) */
+  #shamanMenu { top: 76px; right: 8px; width: 200px; font-size: 13px; }
+  /* Aviso de início de mapa: embaixo, no meio — em cima ele tapava o menu */
+  #banner { top: auto; bottom: 190px; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; font-size: 13px; padding: 8px 12px; }
 }

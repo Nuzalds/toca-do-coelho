@@ -58,12 +58,16 @@
   <button id="btnRestart" style="display:none;">🔄 Jogar de novo</button>
 </div>
 
-<!-- Loja (compra com cenouras) -->
+<!-- Loja (compra com cenouras) — com provador: o coelho veste o item
+     na prévia antes de comprar -->
 <div id="shop" style="display:none;">
   <h3>🛍️ Loja — tudo com cenouras, nada de dinheiro de verdade</h3>
   <p>Suas cenouras: <b id="shopCarrots">0</b></p>
+  <canvas id="shopPreview" width="300" height="180" style="width:100%; border-radius:10px;"></canvas>
+  <p id="tryLabel">Provando: sua aparência atual</p>
+  <button id="btnClearTry" class="small">Tirar prova</button>
   <div id="shopItems"></div>
-  <button id="btnCloseShop">Fechar</button>
+  <button id="btnCloseShop">Sair</button>
 </div>
 
 <!-- Controles de toque (só aparecem em telas de toque: celular/tablet) -->
@@ -164,17 +168,113 @@ function pickItem(cat, id, price) {
   TocaSocket.send({ type: "buy", category: cat, itemId: id });
 }
 
+// ---------- loja com provador ----------
+// tryAppearance: o que o jogador está PROVANDO (só na prévia da loja —
+// não gasta nada, não salva, não equipa). null = aparência atual.
+let tryAppearance = null;
+
+// Prévia 3D do coelho dentro da loja (gira devagar).
+function initShopPreview() {
+  if (Game.shopPreviewRenderer) return;
+  const canvas = document.getElementById("shopPreview");
+  Game.shopPreviewRenderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  Game.shopPreviewRenderer.setSize(300, 180);
+  Game.shopPreviewScene = new THREE.Scene();
+  Game.shopPreviewScene.background = new THREE.Color(0x8ecae6);
+  Game.shopPreviewCamera = new THREE.PerspectiveCamera(50, 300 / 180, 0.1, 100);
+  Game.shopPreviewCamera.position.set(0, 1.6, 3.6);
+  Game.shopPreviewCamera.lookAt(0, 0.6, 0);
+  const light = new THREE.DirectionalLight(0xffffff, 1.1);
+  light.position.set(2, 4, 3);
+  Game.shopPreviewScene.add(light);
+  Game.shopPreviewScene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(2.2, 32),
+    new THREE.MeshStandardMaterial({ color: 0x7fb069 })
+  );
+  disc.rotation.x = -Math.PI / 2;
+  Game.shopPreviewScene.add(disc);
+  refreshShopPreview();
+}
+
+// Gira o coelho da prévia enquanto a loja está aberta.
+function shopPreviewLoop() {
+  if (!Game.shopPreviewActive) { Game.shopPreviewLoopRunning = false; return; }
+  Game.shopPreviewLoopRunning = true;
+  requestAnimationFrame(shopPreviewLoop);
+  if (Game.shopPreviewRabbit) Game.shopPreviewRabbit.rotation.y += 0.02;
+  Game.shopPreviewRenderer.render(Game.shopPreviewScene, Game.shopPreviewCamera);
+}
+
+function refreshShopPreview() {
+  if (!Game.shopPreviewRenderer || !Game.shopPreviewScene) return;
+  if (Game.shopPreviewRabbit) Game.shopPreviewScene.remove(Game.shopPreviewRabbit);
+  const built = buildRabbit(tryAppearance || save.appearance, false);
+  Game.shopPreviewRabbit = built.group;
+  Game.shopPreviewScene.add(built.group);
+}
+
+// Volta a prévia para a aparência atual (sem nada provado).
+window.clearShopTry = function () {
+  tryAppearance = null;
+  document.getElementById("tryLabel").textContent = "Provando: sua aparência atual";
+  refreshShopPreview();
+};
+
+// Provar: mostra o item no coelho da prévia, sem gastar nada.
+function shopTry(cat, id) {
+  const item = window.TOCA_ITEMS.findItem(cat, id);
+  tryAppearance = { ...(tryAppearance || save.appearance), [cat]: id };
+  document.getElementById("tryLabel").textContent = `Provando: ${item ? item.name : id} — é só uma prova, não gastou nada`;
+  refreshShopPreview();
+}
+
+// Comprar (ou Vestir, se já tiver o item): igual ao pickItem, mas a
+// prévia volta para o que foi comprado/vestido.
+function shopBuy(cat, id, price) {
+  const owned = (save.owned[cat] || []).includes(id);
+  if (owned || price === 0) {
+    save.appearance[cat] = id;
+    if (!owned) save.owned[cat].push(id);
+    persist();
+    window._myAppearance = save.appearance;
+    if (tryAppearance) { tryAppearance = null; }
+    document.getElementById("tryLabel").textContent = "Provando: sua aparência atual";
+    renderCustomize();
+    refreshShop();
+    if (joined) TocaSocket.send({ type: "equip", category: cat, itemId: id });
+    return;
+  }
+  if (!joined) return;
+  TocaSocket.send({ type: "buy", category: cat, itemId: id });
+}
+
+function shopRow(cat, item) {
+  const owned = (save.owned[cat] || []).includes(item.id);
+  const equipped = save.appearance[cat] === item.id;
+  const trying = tryAppearance && tryAppearance[cat] === item.id;
+  const state = equipped ? "Vestido" : owned ? "Comprado" : "";
+  const action = equipped ? "" : owned || item.price === 0
+    ? `<button class="buy" data-cat="${cat}" data-id="${item.id}" data-price="${item.price}">Vestir</button>`
+    : `<button class="buy" data-cat="${cat}" data-id="${item.id}" data-price="${item.price}">Comprar (${item.price} cenouras)</button>`;
+  return `<div class="shopRow${trying ? " trying" : ""}"><span class="shopName">${item.name}${item.price ? ` — ${item.price} cenouras` : " — grátis"}</span>${state ? `<span class="shopState">${state}</span>` : ""}<button class="try" data-cat="${cat}" data-id="${item.id}">Provar</button>${action}</div>`;
+}
+
 function refreshShop() {
   document.getElementById("shopCarrots").textContent = myCarrots;
   const el = document.getElementById("shopItems");
   let html = "";
   for (const [cat, list] of Object.entries(window.TOCA_ITEMS.CATALOG)) {
-    html += `<div class="cat"><b>${CATEGORY_NAMES[cat]}:</b><div class="items">${list.map((it) => itemButton(cat, it)).join("")}</div></div>`;
+    html += `<div class="cat"><b>${CATEGORY_NAMES[cat]}:</b><div class="shopRows">${list.map((it) => shopRow(cat, it)).join("")}</div></div>`;
   }
   el.innerHTML = html;
-  el.querySelectorAll("button.item").forEach((b) => {
-    b.onclick = () => pickItem(b.dataset.cat, b.dataset.id, Number(b.dataset.price));
+  el.querySelectorAll("button.try").forEach((b) => {
+    b.onclick = () => shopTry(b.dataset.cat, b.dataset.id);
   });
+  el.querySelectorAll("button.buy").forEach((b) => {
+    b.onclick = () => shopBuy(b.dataset.cat, b.dataset.id, Number(b.dataset.price));
+  });
+  refreshShopPreview();
 }
 
 // mostra as cenouras no HUD/loja quando o servidor responde
@@ -270,10 +370,20 @@ document.getElementById("btnJoin").onclick = () => joinGame();
 document.getElementById("btnShop").onclick = () => {
   refreshShop();
   document.getElementById("shop").style.display = "block";
+  Game.shopOpen = true;
+  updateShamanMenu(); // o menu do xamã some enquanto a loja está aberta
+  Game.shopPreviewActive = true;
+  initShopPreview();
+  if (!Game.shopPreviewLoopRunning) shopPreviewLoop();
 };
 document.getElementById("btnCloseShop").onclick = () => {
   document.getElementById("shop").style.display = "none";
+  Game.shopOpen = false;
+  Game.shopPreviewActive = false;
+  updateShamanMenu();
+  window.clearShopTry();
 };
+document.getElementById("btnClearTry").onclick = () => window.clearShopTry();
 document.getElementById("btnRestart").onclick = () => {
   document.getElementById("btnRestart").style.display = "none";
   TocaSocket.send({ type: "restart" });

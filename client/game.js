@@ -16,6 +16,8 @@ const Game = {
   shamanObjects: new Map(), // id -> {mesh, data}
   isShaman: false,
   selectedShamanItem: "tabua",
+  shamanMenuOpen: false, // o menu do xamã começa recolhido (não tapa o jogo)
+  shopOpen: false,
   flying: false,
   joined: false,
   previewMode: true,
@@ -23,6 +25,13 @@ const Game = {
   lastMoveSent: 0,
   lastBurn: 0,
   lavaFlash: 0,
+  // câmera que SEGUE o coelho (o mapa anda junto com ele)
+  camTarget: { x: 0, y: 0, z: 8 },
+  camDistFactor: 1,
+  wallMeshes: [],
+  lavaMeshes: [],
+  cloudMeshes: [],
+  occluders: [],
 };
 
 const SPEED = 5;
@@ -35,10 +44,14 @@ function initThree() {
   Game.renderer.setSize(window.innerWidth, window.innerHeight);
   Game.scene = new THREE.Scene();
   Game.scene.background = new THREE.Color(0x8ecae6);
-  // Câmera FIXA: o mapa inteiro cabe na tela; o fundo não rola.
-  Game.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
-  Game.camera.position.set(0, 11, 14);
-  Game.camera.lookAt(0, 0, -0.5);
+  // Câmera que SEGUE o coelho: ele fica sempre no meio da tela e o mapa
+  // anda junto. Sem isso, no celular o coelho andava para fora da tela e
+  // "sumia". A distância cresce em telas estreitas (retrato) para caber
+  // mais mapa na tela.
+  Game.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 120);
+  Game.camTarget = { x: Game.pos ? Game.pos.x : 0, y: 0, z: Game.pos ? Game.pos.z : 8 };
+  updateCamDistance();
+  updateCamera(0);
   const light = new THREE.DirectionalLight(0xffffff, 1.1);
   light.position.set(10, 15, 10);
   Game.scene.add(light);
@@ -47,7 +60,52 @@ function initThree() {
     Game.camera.aspect = window.innerWidth / window.innerHeight;
     Game.camera.updateProjectionMatrix();
     Game.renderer.setSize(window.innerWidth, window.innerHeight);
+    updateCamDistance();
   });
+}
+
+// Em tela estreita (celular em pé) a câmera afasta para caber mais mapa.
+function updateCamDistance() {
+  const aspect = window.innerWidth / window.innerHeight;
+  Game.camDistFactor = aspect >= 1 ? 1 : 1 + (1 - aspect) * 1.15;
+}
+
+// A câmera persegue o coelho com suavidade (sem solavanco).
+function updateCamera(dt) {
+  const k = dt > 0 ? 1 - Math.exp(-dt * 6) : 1;
+  Game.camTarget.x += (Game.pos.x - Game.camTarget.x) * k;
+  Game.camTarget.y += (Game.pos.y - Game.camTarget.y) * k;
+  Game.camTarget.z += (Game.pos.z - Game.camTarget.z) * k;
+  const f = Game.camDistFactor;
+  Game.camera.position.set(
+    Game.camTarget.x,
+    Game.camTarget.y + 12 * f,
+    Game.camTarget.z + 9.5 * f
+  );
+  Game.camera.lookAt(Game.camTarget.x, Game.camTarget.y + 0.4, Game.camTarget.z);
+}
+
+// Paredes, plataformas e o monte da toca que ficam ENTRE a câmera e o
+// coelho ficam transparentes — o coelho nunca some atrás de nada.
+const _fadeRay = typeof THREE !== "undefined" ? new THREE.Raycaster() : null;
+const _fadeDir = typeof THREE !== "undefined" ? new THREE.Vector3() : null;
+function updateOccluders() {
+  if (!Game.occluders.length || !Game.myRabbit || !_fadeRay) return;
+  const target = Game.myRabbit.position;
+  _fadeDir.copy(target).sub(Game.camera.position);
+  const dist = _fadeDir.length();
+  if (dist < 0.5) return;
+  _fadeDir.normalize();
+  _fadeRay.set(Game.camera.position, _fadeDir);
+  _fadeRay.far = dist + 0.5;
+  const hits = new Set(_fadeRay.intersectObjects(Game.occluders, false).map((h) => h.object));
+  for (const mesh of Game.occluders) {
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const want = hits.has(mesh) ? 0.22 : 1;
+    for (const m of mats) {
+      if (m.transparent) m.opacity += (want - m.opacity) * 0.4;
+    }
+  }
 }
 
 // Prévia do coelho na tela inicial (gira devagar, num canvas próprio).
@@ -105,6 +163,8 @@ function enterGame(map, appearance) {
   Game.myAnimated = built.animated;
   Game.pos = { x: map.spawn.x, y: 0, z: map.spawn.z, vy: 0, grounded: true };
   Game.myRabbit.position.set(Game.pos.x, 0, Game.pos.z);
+  // a câmera começa já no coelho (não atravessa o mapa no 1º quadro)
+  Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
   Game.scene.add(Game.myRabbit);
   Game.joined = true;
   document.getElementById("startScreen").style.display = "none";
@@ -123,6 +183,10 @@ function loadMap(map) {
   if (Game.mapGroup) Game.scene.remove(Game.mapGroup);
   Game.mapGroup = buildMapGroup(map);
   Game.scene.add(Game.mapGroup);
+  Game.wallMeshes = Game.mapGroup.userData.wallMeshes || [];
+  Game.lavaMeshes = Game.mapGroup.userData.lavaMeshes || [];
+  Game.cloudMeshes = Game.mapGroup.userData.clouds || [];
+  Game.occluders = Game.mapGroup.userData.occluders || [];
   for (const c of Game.carrots.values()) Game.scene.remove(c.mesh);
   Game.carrots.clear();
   for (const o of Game.shamanObjects.values()) Game.scene.remove(o.mesh);
@@ -387,6 +451,17 @@ function animate() {
     c.mesh.rotation.y += dt * 1.5;
   }
 
+  // lava pulsando (brilho sobe e desce) e nuvens passeando
+  const pulse = 0.55 + Math.sin(Date.now() / 300) * 0.25;
+  for (const m of Game.lavaMeshes) m.material.emissiveIntensity = pulse;
+  for (const cl of Game.cloudMeshes) {
+    cl.position.x = cl.userData.baseX + Math.sin(Date.now() / 4000 + cl.userData.phase) * 1.2;
+  }
+
+  // a câmera segue o coelho e nada pode escondê-lo atrás de parede
+  updateCamera(dt);
+  updateOccluders();
+
   // envia posição (10x por segundo)
   if (now - Game.lastMoveSent > 100) {
     Game.lastMoveSent = now;
@@ -434,7 +509,7 @@ function handleServerMessage(data) {
     syncCarrots(data.carrots || []);
     updateHud({ mapIndex: data.mapIndex, timeLeft: 60 });
     if (data.myCarrots !== undefined && data.myCarrots !== null) updateMyScore(null, data.myCarrots);
-    toast(data.shaman === data.nickname ? "Você é o XAMÃ deste mapa! Ajude os outros coelhos." : `Xamã deste mapa: ${data.shaman}`);
+    toast(data.shaman === data.nickname ? "Você é o XAMÃ deste mapa! Ajude os outros coelhos." : data.shaman ? `Xamã deste mapa: ${data.shaman}` : "Você é o primeiro coelho! O jogo começa já já.");
     return;
   }
   if (!Game.joined) return;
@@ -446,6 +521,7 @@ function handleServerMessage(data) {
     loadMap(data.map);
     syncCarrots(data.carrots || []);
     Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true };
+    Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
     Game.hasCarrot = false;
     dropCarriedCarrot();
     updateHud({ mapIndex: data.mapIndex, timeLeft: data.timeLeft });
@@ -523,6 +599,8 @@ function handleServerMessage(data) {
     if (data.ok && data.owned && typeof window.syncShopSave === "function") {
       window.syncShopSave(data.owned, data.appearance);
     }
+    // Comprou/vestiu: a prova acaba e a prévia mostra o item de verdade.
+    if (data.ok && typeof window.clearShopTry === "function") window.clearShopTry();
     refreshShop();
     return;
   }
@@ -602,18 +680,33 @@ function showScoreboard(title, board, footer) {
   setTimeout(() => { el.style.display = "none"; }, 9000);
 }
 
+// Menu do xamã: painel pequeno no CANTO superior direito (nunca no meio
+// da tela), recolhível num botão. Abre sozinho uma vez quando a pessoa
+// vira xamã; some enquanto a loja está aberta (as duas ficam à direita).
 function updateShamanMenu() {
   const menu = document.getElementById("shamanMenu");
-  if (Game.isShaman && Game.joined) {
-    menu.style.display = "block";
-    const items = window.TOCA_ITEMS ? window.TOCA_ITEMS.SHAMAN_ITEMS : [];
-    menu.innerHTML = "<b>Você é o XAMÃ!</b> Clique no chão para colocar: " + items.map((it) =>
-      `<button data-item="${it.id}" class="${Game.selectedShamanItem === it.id ? "sel" : ""}">[${it.key}] ${it.name}</button>`
-    ).join(" ") + "<span> — ajuda os coelhos a chegarem às cenouras e à toca!</span>";
-    menu.querySelectorAll("button").forEach((b) => {
-      b.onclick = () => { Game.selectedShamanItem = b.dataset.item; updateShamanMenu(); };
-    });
-  } else {
+  if (!Game.isShaman || !Game.joined || Game.shopOpen) {
     menu.style.display = "none";
+    Game._wasShaman = Game.isShaman;
+    return;
   }
+  // virou xamã agora: abre o menu uma vez para a pessoa ver as funções
+  if (Game.isShaman && !Game._wasShaman) Game.shamanMenuOpen = true;
+  Game._wasShaman = Game.isShaman;
+  menu.style.display = "block";
+  const items = window.TOCA_ITEMS ? window.TOCA_ITEMS.SHAMAN_ITEMS : [];
+  let html = `<div class="shamanHead"><span>🧙 Você é o XAMÃ!</span><button id="shamanToggle">${Game.shamanMenuOpen ? "▾ Recolher" : "▸ Abrir"}</button></div>`;
+  if (Game.shamanMenuOpen) {
+    html += `<div class="shamanBody">` + items.map((it) =>
+      `<button data-item="${it.id}" class="${Game.selectedShamanItem === it.id ? "sel" : ""}">[${it.key}] ${it.name}</button>`
+    ).join(" ") + `<p class="shamanHint">Clique no chão para colocar o item e ajudar os coelhos a chegarem às cenouras e à toca!</p></div>`;
+  }
+  menu.innerHTML = html;
+  document.getElementById("shamanToggle").onclick = () => {
+    Game.shamanMenuOpen = !Game.shamanMenuOpen;
+    updateShamanMenu();
+  };
+  menu.querySelectorAll("button[data-item]").forEach((b) => {
+    b.onclick = () => { Game.selectedShamanItem = b.dataset.item; updateShamanMenu(); };
+  });
 }

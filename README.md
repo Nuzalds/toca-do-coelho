@@ -29,7 +29,7 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 
 ## Os 5 mapas
 
-O fundo de cada mapa é fixo (não rola) — só os coelhos se movem. A toca fica numa posição diferente em cada mapa.
+A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
 
 | Mapa | Nome | Toca | Como passar |
 |---|---|---|---|
@@ -45,7 +45,8 @@ Prévias dos mapas (vistas de cima, desenhadas a partir dos dados reais do jogo)
 
 - Um coelho com poderes de ajudar os outros: invoca objetos no mapa.
 - **Quem vira xamã:** o campeão do mapa anterior vira o xamã do próximo mapa. No mapa 1, o xamã é o primeiro jogador que entrou.
-- O xamã usa uma faixa dourada com pena, para todo mundo reconhecer.
+- O xamã é fácil de reconhecer: fica **em pé, é maior que os outros coelhos (1,35x), usa chapéu de mago roxo com faixa dourada, carrega um cajado com bola dourada e tem um anel dourado no chão** (além da faixa dourada com pena).
+- O menu do xamã fica no **canto superior direito**, recolhível (botão Recolher/Abrir), e some enquanto a loja está aberta — nunca tapa o meio da tela.
 - **Itens do xamã** (só durante a rodada em que é xamã; no máximo 10 por mapa; somem depois de 30 s, balão 20 s):
   - **Tábua (1):** ponte sobre a lava ou plataforma para andar.
   - **Caixa (2):** degrau para subir — empilhe 2 para chegar bem alto.
@@ -68,6 +69,8 @@ Tudo pago **só com cenouras** (a moeda do jogo, ganha jogando). Nada de dinheir
 
 Comprar gasta cenouras, mas **não diminui os pontos do ranking**. Os itens comprados ficam salvos no navegador do jogador.
 
+**Provador da loja:** antes de comprar, o botão **Provar** mostra o coelho vestindo o item na prévia 3D da loja — sem gastar nada. **Comprar** gasta as cenouras (ou **Vestir**, se o item já for seu). **Sair** fecha a loja. A prova acaba quando o item é comprado/vestido ou quando a loja fecha.
+
 ## Cadastro e login (conta)
 
 - **Criar conta / Entrar:** só apelido + senha (jogo de criança — sem e-mail).
@@ -83,14 +86,13 @@ Comprar gasta cenouras, mas **não diminui os pontos do ranking**. Os itens comp
 npm test   # 29 testes: regras, mapas, física, cadastro e integração com o servidor
 ```
 
-O teste de navegador de verdade (criar conta, comprar, recarregar, entrar de novo) está em `teste-jogo/play-accounts.js`.
+O teste de navegador de verdade está em `teste-jogo/play-v3.js` (27 checks: câmera seguindo o coelho nos 4 cantos, pulo na pedra, loja com Provar/Comprar/Sair, xamã maior de chapéu, parede que some quando esconde o coelho, celular 390×844, zero erros de console). Os testes anteriores estão em `teste-jogo/play-verify-cadastro.js` (cadastro) e `play2.js` (partida completa).
 
-## Para colocar na web (falta fazer)
+## Na web (já no ar)
 
-1. **Criar o repositório no GitHub** (o conector não cria repositórios — criar na web): `toca-do-coelho`. Subir tudo **menos `node_modules/`**.
-2. **Criar o serviço no Render** (grátis, como o da Zaza): Web Service, Node, `npm install` + `npm start`. O servidor serve a página e o jogo no mesmo endereço, então não precisa de mais nada.
-3. **Ligar o banco no deploy:** nas variáveis de ambiente do Render, colocar `MONGODB_URI` com a string de conexão do Atlas (vai direto no Render — **nunca no chat nem no código**). No Atlas, em **Network Access, liberar o acesso (0.0.0.0/0)**, senão o servidor do Render não consegue conectar.
-4. Testar jogando de verdade no navegador (andar, pular, pegar cenoura, entrar na toca, voar com asas, xamã colocando itens) — ainda não foi feito em navegador de verdade.
+- Repositório: https://github.com/nuzalds/toca-do-coelho (branch main).
+- Serviço no Render (Free, Oregon): https://toca-do-coelho-3cry.onrender.com — com `MONGODB_URI` nas variáveis de ambiente (Atlas Cluster0, usuário `toca-do-coelho`, rede 0.0.0.0/0 liberada).
+- **Depois de mudar o código, é preciso subir de novo para o GitHub e o Render atualizar o deploy** (o Render pode demorar ~1 min para acordar, porque o plano gratuito dorme sem uso).
 
 ## Futuro (não implementado)
 

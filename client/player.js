@@ -21,16 +21,25 @@ function buildRabbit(appearance, isShaman) {
   const eyes = eyeColorHex(appearance.eyes || "castanho");
   const group = new THREE.Group();
   const animated = { wings: null };
+  // O xamã fica EM PÉ (corpo ereto, cabeça mais alta), é MAIOR (1,35x) e
+  // usa chapéu de mago + cajado — todo mundo reconhece na hora.
+  const UP = !!isShaman;
+  const bodyY = UP ? 0.5 : 0.32;
+  const bodyScale = UP ? [1, 1.15, 1.05] : [1, 0.9, 1.25];
+  const headY = UP ? 0.98 : 0.62;
+  const headZ = UP ? 0.12 : 0.3;
+  const dy = UP ? 0.36 : 0; // cabelo/chapéu/roupa sobem junto com a cabeça
+  const dz = UP ? -0.18 : 0;
 
   // corpo
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 16), mat(fur));
-  body.scale.set(1, 0.9, 1.25);
-  body.position.y = 0.32;
+  body.scale.set(bodyScale[0], bodyScale[1], bodyScale[2]);
+  body.position.y = bodyY;
   group.add(body);
 
   // cabeça
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 16), mat(fur));
-  head.position.set(0, 0.62, 0.3);
+  head.position.set(0, headY, headZ);
   group.add(head);
 
   // orelhas
@@ -60,6 +69,10 @@ function buildRabbit(appearance, isShaman) {
       ear.position.set(side * 0.12, 0.92, 0.28);
       ear.rotation.z = -side * (side < 0 ? 1.6 : 0.12);
     }
+    // xamã em pé: orelhas sobem junto com a cabeça e ficam retinhas
+    ear.position.y += dy;
+    ear.position.z += dz;
+    if (UP) ear.rotation.z = -side * 0.08;
     return ear;
   }
   group.add(makeEar(-1));
@@ -73,12 +86,12 @@ function buildRabbit(appearance, isShaman) {
   // olhos
   for (const side of [-1, 1]) {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), mat(eyes));
-    eye.position.set(side * 0.09, 0.66, 0.51);
+    eye.position.set(side * 0.09, headY + 0.04, headZ + 0.2);
     group.add(eye);
   }
   // nariz
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), mat("#ff8fa3"));
-  nose.position.set(0, 0.58, 0.53);
+  nose.position.set(0, headY - 0.04, headZ + 0.23);
   group.add(nose);
 
   // cabelo
@@ -86,30 +99,30 @@ function buildRabbit(appearance, isShaman) {
   const hair = appearance.hair || "nenhum";
   if (hair === "topete") {
     const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 10), mat(hairColor));
-    tuft.position.set(0, 0.9, 0.3);
+    tuft.position.set(0, headY + 0.28, headZ);
     group.add(tuft);
   } else if (hair === "franja") {
     const fringe = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.12), mat(hairColor));
-    fringe.position.set(0, 0.78, 0.42);
+    fringe.position.set(0, headY + 0.16, headZ + 0.14);
     group.add(fringe);
   } else if (hair === "moicano") {
     const mohawk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.32), mat("#d62828"));
-    mohawk.position.set(0, 0.9, 0.28);
+    mohawk.position.set(0, headY + 0.28, headZ);
     group.add(mohawk);
   } else if (hair === "comprido") {
     const long = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 0.08), mat(hairColor));
-    long.position.set(0, 0.55, 0.08);
+    long.position.set(0, headY - 0.07, headZ - 0.2);
     group.add(long);
   } else if (hair === "trancinhas") {
     for (const side of [-1, 1]) {
       const braid = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.3, 8), mat(hairColor));
-      braid.position.set(side * 0.26, 0.55, 0.3);
+      braid.position.set(side * 0.26, headY - 0.07, headZ);
       group.add(braid);
     }
   }
 
-  // chapéu
-  const hat = appearance.hat || "nenhum";
+  // chapéu (o xamã usa o chapéu de mago dele, não o da loja)
+  const hat = UP ? "nenhum" : (appearance.hat || "nenhum");
   if (hat === "festa") {
     const party = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 12), mat("#ff5d8f"));
     party.position.set(0, 1.0, 0.28);
@@ -148,21 +161,21 @@ function buildRabbit(appearance, isShaman) {
   const clothes = appearance.clothes || "nenhuma";
   if (clothes === "camiseta") {
     const shirt = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.26, 16), mat("#3a86ff"));
-    shirt.position.set(0, 0.32, 0);
+    shirt.position.set(0, bodyY, 0);
     group.add(shirt);
   } else if (clothes === "vestido") {
     const dress = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.5, 16), mat("#ff8fa3"));
-    dress.position.set(0, 0.22, 0);
+    dress.position.set(0, bodyY - 0.1, 0);
     group.add(dress);
   } else if (clothes === "casaco") {
     const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.32, 16), mat("#2d9d5f"));
-    coat.position.set(0, 0.32, 0);
+    coat.position.set(0, bodyY, 0);
     group.add(coat);
   } else if (clothes === "super") {
     const suit = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.26, 16), mat("#3a86ff"));
-    suit.position.set(0, 0.32, 0);
+    suit.position.set(0, bodyY, 0);
     const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), mat("#d62828", { side: THREE.DoubleSide }));
-    cape.position.set(0, 0.45, -0.36);
+    cape.position.set(0, bodyY + 0.13, -0.36);
     cape.rotation.x = 0.25;
     group.add(suit); group.add(cape);
   }
@@ -182,23 +195,59 @@ function buildRabbit(appearance, isShaman) {
         spot.position.set(side * 0.3, 0.03, 0);
         g.add(spot);
       }
-      g.position.set(0, 0.55, -0.15);
+      g.position.set(0, bodyY + 0.23, -0.18);
       g.rotation.z = side * 0.35;
       group.add(g);
     }
     animated.wings = { left: wingL, right: wingR };
   }
 
-  // xamã: faixa dourada com pena — todo mundo vê quem é o xamã
+  // xamã: EM PÉ, MAIOR, de chapéu de mago roxo e com cajado — todo mundo
+  // vê quem é o xamã de longe. (O chapéu da loja não aparece no xamã.)
   if (isShaman) {
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.03, 8, 20), mat("#ffd23e", { metalness: 0.6, roughness: 0.3 }));
-    band.position.set(0, 0.8, 0.28);
+    band.position.set(0, headY + 0.18, headZ);
     band.rotation.x = Math.PI / 2 - 0.35;
     group.add(band);
     const feather = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.28, 8), mat("#7b2fbe"));
-    feather.position.set(0.1, 1.05, 0.28);
+    feather.position.set(0.1, headY + 0.43, headZ);
     feather.rotation.z = -0.3;
     group.add(feather);
+    // chapéu de mago roxo, alto e pontudo, com faixa dourada
+    const wizardBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.04, 18), mat("#7b2fbe"));
+    wizardBrim.position.set(0, headY + 0.16, headZ);
+    group.add(wizardBrim);
+    const wizardHat = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.62, 14), mat("#7b2fbe"));
+    wizardHat.position.set(0, headY + 0.46, headZ);
+    wizardHat.rotation.z = 0.12;
+    group.add(wizardHat);
+    const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.08, 14), mat("#ffd23e", { metalness: 0.6, roughness: 0.3 }));
+    hatBand.position.set(0, headY + 0.2, headZ);
+    group.add(hatBand);
+    // patinha segurando o cajado
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), mat(fur));
+    paw.position.set(0.38, bodyY + 0.1, 0.18);
+    group.add(paw);
+    // cajado com bola dourada brilhante na ponta
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 8), mat("#6b4423"));
+    staff.position.set(0.42, 0.7, 0.1);
+    group.add(staff);
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xffd23e, emissive: 0xffaa00, emissiveIntensity: 0.9 })
+    );
+    orb.position.set(0.42, 1.4, 0.1);
+    group.add(orb);
+    // anel dourado no chão em volta do xamã
+    const ring = new THREE.Mesh(
+      new THREE.CircleGeometry(0.8, 28),
+      new THREE.MeshStandardMaterial({ color: 0xffd23e, transparent: true, opacity: 0.7 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.02;
+    group.add(ring);
+    // o xamã é MAIOR que os outros coelhos
+    group.scale.setScalar(1.35);
   }
 
   return { group, animated };
