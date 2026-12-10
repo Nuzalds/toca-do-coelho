@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Toca do Coelho</title>
+<link rel="stylesheet" href="/client/style.css">
+</head>
+<body>
+<div id="gameContainer" style="display:none;">
+  <canvas id="game"></canvas>
+</div>
+
+<!-- Tela inicial: conta (ou convidado) + personalização do coelho -->
+<div id="startScreen">
+  <h1>🐰 Toca do Coelho</h1>
+  <p class="subtitle">Pegue cenouras, entre na toca e vença os 5 mapas!</p>
+  <div id="authBox">
+    <label>Seu apelido:
+      <input type="text" id="nick" maxlength="16" placeholder="Ex.: Coelhinha" value="" autocomplete="username">
+    </label>
+    <label>Senha da conta:
+      <input type="password" id="password" maxlength="64" placeholder="Só para criar conta ou entrar" autocomplete="current-password">
+    </label>
+    <div class="authRow">
+      <button id="btnRegister" class="auth">Criar conta</button>
+      <button id="btnLogin" class="auth">Entrar</button>
+      <button id="btnGuest" class="auth">Jogar como convidado</button>
+    </div>
+    <p id="authMsg"></p>
+    <p class="hint" id="accountHint">Com conta, suas cenouras e itens ficam guardados — nada se perde ao recarregar. Sem conta, tudo fica só neste navegador.</p>
+  </div>
+  <canvas id="preview" width="520" height="220" style="width:100%; border-radius:10px;"></canvas>
+  <div id="customize"></div>
+  <p class="hint">Itens com preço são comprados com cenouras ganhas no jogo. Jogue para ganhar!</p>
+  <button id="btnJoin" class="big">Jogar</button>
+  <p id="joinMsg"></p>
+  <details>
+    <summary>Como jogar</summary>
+    <ul>
+      <li><b>WASD ou setas:</b> andar</li>
+      <li><b>ESPAÇO:</b> pular — com asas equipadas, <b>segure ESPAÇO para voar</b> (até 2,5 de altura)</li>
+      <li><b>Cenoura:</b> vale 1 ponto. <b>Primeiro a entrar na toca:</b> +2 pontos de bônus</li>
+      <li><b>Xamã:</b> o campeão do mapa anterior vira o xamã — teclas <b>1-4</b> escolhem tábua, caixa, balão ou trampolim; <b>clique no chão</b> para colocar e ajudar os outros coelhos</li>
+      <li><b>📱 No celular:</b> use os botões na tela — setas para andar, <b>PULAR</b> para pular (segure para voar com asas) e <b>toque no chão</b> para o xamã colocar o item</li>
+      <li><b>Mapa 4:</b> a toca fica lá em cima — só entra com a ajuda do xamã</li>
+    </ul>
+  </details>
+</div>
+
+<!-- HUD do jogo -->
+<div id="hud" style="display:none;">
+  <span id="hudMap">Mapa 1/5</span>
+  <span id="hudTime">60s</span>
+  <span id="hudPoints">0 pts</span>
+  <span id="hudCarrots">0 cenouras</span>
+  <button id="btnShop">🛍️ Loja</button>
+  <button id="btnRestart" style="display:none;">🔄 Jogar de novo</button>
+</div>
+
+<!-- Loja (compra com cenouras) -->
+<div id="shop" style="display:none;">
+  <h3>🛍️ Loja — tudo com cenouras, nada de dinheiro de verdade</h3>
+  <p>Suas cenouras: <b id="shopCarrots">0</b></p>
+  <div id="shopItems"></div>
+  <button id="btnCloseShop">Fechar</button>
+</div>
+
+<!-- Controles de toque (só aparecem em telas de toque: celular/tablet) -->
+<div id="touchControls" style="display:none;">
+  <div id="dpad">
+    <button class="tbtn" data-key="w" aria-label="Andar para frente">▲</button>
+    <button class="tbtn" data-key="a" aria-label="Andar para a esquerda">◀</button>
+    <button class="tbtn" data-key="s" aria-label="Andar para trás">▼</button>
+    <button class="tbtn" data-key="d" aria-label="Andar para a direita">▶</button>
+  </div>
+  <button id="touchJump" aria-label="Pular">PULAR</button>
+</div>
+
+<!-- Menu do xamã -->
+<div id="shamanMenu" style="display:none;"></div>
+
+<!-- Placar -->
+<div id="scoreboard" style="display:none;"></div>
+
+<!-- Avisos -->
+<div id="banner" style="display:none;"></div>
+<div id="toast" style="display:none;"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.149.0/three.min.js"></script>
+<script src="/shared/items.js"></script>
+<script src="/shared/physics.js"></script>
+<script src="/client/player.js"></script>
+<script src="/client/world.js"></script>
+<script src="/client/game.js"></script>
+<script src="/client/socket.js"></script>
+<script>
+// ---- estado local (salvo no navegador) ----
+const SAVE_KEY = "toca-do-coelho-save";
+let save = { appearance: { ...window.TOCA_ITEMS.DEFAULT_APPEARANCE }, owned: null };
+try {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (raw) { const parsed = JSON.parse(raw); if (parsed.appearance) save = parsed; }
+} catch (e) { /* sem localStorage: segue com o padrão */ }
+if (!save.owned) {
+  save.owned = { fur: ["branco", "marrom"], hair: ["nenhum"], eyes: ["castanho"], ears: ["compridas"], hat: ["nenhum"], clothes: ["nenhuma"], wings: ["nenhuma"] };
+}
+window._myAppearance = save.appearance;
+let myCarrots = 0;
+let joined = false;
+
+function persist() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignora */ }
+}
+
+// Sincroniza uma compra/equipamento confirmada pelo servidor com o save
+// do navegador, para a loja mostrar o item como comprado e a compra
+// sobreviver ao recarregar a página (o servidor também respeita o
+// `owned` enviado no join). Exposta para o game.js usar.
+window.syncShopSave = function (owned, appearance) {
+  if (owned) save.owned = owned;
+  if (appearance) save.appearance = { ...appearance };
+  persist();
+};
+
+const CATEGORY_NAMES = { fur: "Cor do pelo", hair: "Cabelo", eyes: "Cor dos olhos", ears: "Orelhas", hat: "Chapéu", clothes: "Roupinha", wings: "Asas (voam!)" };
+
+function itemButton(cat, item) {
+  const owned = (save.owned[cat] || []).includes(item.id);
+  const equipped = save.appearance[cat] === item.id;
+  const label = `${item.name}${item.price ? ` — ${item.price} cenouras` : " — grátis"}`;
+  return `<button class="item ${equipped ? "equipped" : ""} ${owned ? "owned" : "locked"}" data-cat="${cat}" data-id="${item.id}" data-price="${item.price}">${label}</button>`;
+}
+
+function renderCustomize() {
+  const el = document.getElementById("customize");
+  let html = "";
+  for (const [cat, list] of Object.entries(window.TOCA_ITEMS.CATALOG)) {
+    html += `<div class="cat"><b>${CATEGORY_NAMES[cat]}:</b><div class="items">${list.map((it) => itemButton(cat, it)).join("")}</div></div>`;
+  }
+  el.innerHTML = html;
+  el.querySelectorAll("button.item").forEach((b) => {
+    b.onclick = () => pickItem(b.dataset.cat, b.dataset.id, Number(b.dataset.price));
+  });
+}
+
+function pickItem(cat, id, price) {
+  const owned = (save.owned[cat] || []).includes(id);
+  if (owned || price === 0) {
+    save.appearance[cat] = id;
+    if (!owned) save.owned[cat].push(id);
+    persist();
+    window._myAppearance = save.appearance;
+    renderCustomize();
+    refreshShop();
+    if (Game.previewMode) refreshPreview(save.appearance);
+    if (joined) TocaSocket.send({ type: "equip", category: cat, itemId: id });
+    return;
+  }
+  if (!joined) {
+    document.getElementById("joinMsg").textContent = "Esse item custa cenouras — entre no jogo e ganhe cenouras jogando!";
+    return;
+  }
+  TocaSocket.send({ type: "buy", category: cat, itemId: id });
+}
+
+function refreshShop() {
+  document.getElementById("shopCarrots").textContent = myCarrots;
+  const el = document.getElementById("shopItems");
+  let html = "";
+  for (const [cat, list] of Object.entries(window.TOCA_ITEMS.CATALOG)) {
+    html += `<div class="cat"><b>${CATEGORY_NAMES[cat]}:</b><div class="items">${list.map((it) => itemButton(cat, it)).join("")}</div></div>`;
+  }
+  el.innerHTML = html;
+  el.querySelectorAll("button.item").forEach((b) => {
+    b.onclick = () => pickItem(b.dataset.cat, b.dataset.id, Number(b.dataset.price));
+  });
+}
+
+// mostra as cenouras no HUD/loja quando o servidor responde
+const _updateMyScore = updateMyScore;
+updateMyScore = function (score, carrots) {
+  if (carrots !== null && carrots !== undefined) { myCarrots = carrots; refreshShop(); }
+  _updateMyScore(score, carrots);
+};
+
+// ---- conta (apelido + senha) ou convidado ----
+// Só o APELIDO da conta fica guardado no navegador (para preencher o
+// campo na próxima vez). A senha NUNCA fica guardada aqui.
+const ACCOUNT_KEY = "toca-do-coelho-account";
+let accountNickname = null;
+try { accountNickname = localStorage.getItem(ACCOUNT_KEY) || null; } catch (e) { /* sem localStorage */ }
+if (accountNickname) document.getElementById("nick").value = accountNickname;
+
+// A conexão abre ao carregar a página (o servidor avisa se o cadastro
+// existe e o jogador já pode criar conta/entrar antes de jogar).
+async function ensureConnected() {
+  if (!TocaSocket.ws || TocaSocket.ws.readyState === WebSocket.CLOSED || TocaSocket.ws.readyState === WebSocket.CLOSING) {
+    TocaSocket.connect();
+  }
+  for (let i = 0; i < 50; i++) {
+    if (TocaSocket.ws && TocaSocket.ws.readyState === WebSocket.OPEN) return true;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
+function joinGame() {
+  const nick = document.getElementById("nick").value.trim() || "Coelho";
+  window._myAppearance = save.appearance;
+  ensureConnected().then((ok) => {
+    if (!ok) { document.getElementById("joinMsg").textContent = "Não consegui conectar ao servidor. Recarregue a página."; return; }
+    // Quem entrou com conta já foi autenticado nesta conexão: o servidor
+    // usa os dados da conta e ignora o `owned`/`appearance` enviados.
+    TocaSocket.send({ type: "join", nickname: nick, appearance: save.appearance, owned: save.owned });
+    joined = true;
+  });
+}
+
+async function doAuth(kind) {
+  const nick = document.getElementById("nick").value.trim();
+  const password = document.getElementById("password").value;
+  const msg = document.getElementById("authMsg");
+  if (!nick) { msg.textContent = "Escreva um apelido primeiro."; return; }
+  if (!password) { msg.textContent = "Escreva a senha da conta."; return; }
+  msg.textContent = kind === "register" ? "Criando sua conta..." : "Entrando...";
+  const ok = await ensureConnected();
+  if (!ok) { msg.textContent = "Não consegui conectar ao servidor. Recarregue a página."; return; }
+  TocaSocket.send({ type: kind, nickname: nick, password });
+}
+
+// O servidor avisa se o cadastro existe: sem banco, os botões de conta
+// somem e só fica o convidado.
+window.onServerHello = function (data) {
+  window._accountsEnabled = !!data.accountsEnabled;
+  const show = window._accountsEnabled ? "" : "none";
+  document.getElementById("btnRegister").style.display = show;
+  document.getElementById("btnLogin").style.display = show;
+  document.getElementById("password").style.display = show;
+  if (!window._accountsEnabled) {
+    document.getElementById("accountHint").textContent = "Neste servidor não tem cadastro — jogue como convidado, tudo fica só neste navegador.";
+  }
+};
+
+// Resposta do servidor ao criar conta / entrar.
+window.onAuthResult = function (data) {
+  const msg = document.getElementById("authMsg");
+  msg.textContent = data.reason || "";
+  if (!data.ok) return;
+  // A conta volta com tudo que tinha: cenouras, itens e aparência.
+  accountNickname = data.nickname;
+  try { localStorage.setItem(ACCOUNT_KEY, data.nickname); } catch (e) { /* sem localStorage */ }
+  document.getElementById("nick").value = data.nickname;
+  document.getElementById("password").value = "";
+  if (data.owned) save.owned = data.owned;
+  if (data.appearance) save.appearance = { ...data.appearance };
+  persist();
+  window._myAppearance = save.appearance;
+  if (data.carrots !== undefined && data.carrots !== null) { myCarrots = data.carrots; refreshShop(); }
+  renderCustomize();
+  if (Game.previewMode) refreshPreview(save.appearance);
+  joinGame(); // entrou na conta: já vai direto para o jogo
+};
+
+document.getElementById("btnRegister").onclick = () => doAuth("register");
+document.getElementById("btnLogin").onclick = () => doAuth("login");
+document.getElementById("btnGuest").onclick = () => joinGame();
+document.getElementById("btnJoin").onclick = () => joinGame();
+
+document.getElementById("btnShop").onclick = () => {
+  refreshShop();
+  document.getElementById("shop").style.display = "block";
+};
+document.getElementById("btnCloseShop").onclick = () => {
+  document.getElementById("shop").style.display = "none";
+};
+document.getElementById("btnRestart").onclick = () => {
+  document.getElementById("btnRestart").style.display = "none";
+  TocaSocket.send({ type: "restart" });
+};
+
+// prévia do coelho girando na tela inicial
+renderCustomize();
+startPreview(save.appearance);
+// abre a conexão ao carregar: o servidor avisa se o cadastro existe
+// e o jogador já pode criar conta/entrar antes de jogar
+TocaSocket.connect();
+</script>
+</body>
+</html>

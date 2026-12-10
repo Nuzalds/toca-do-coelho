@@ -1,0 +1,121 @@
+body { margin: 0; overflow: hidden; font-family: sans-serif; background: #8ecae6; }
+canvas { display: block; }
+
+#startScreen {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  background: #fff; padding: 22px 26px; border: 3px solid #2d6a4f; border-radius: 14px;
+  max-width: 560px; width: 92vw; max-height: 92vh; overflow-y: auto;
+  box-shadow: 0 8px 30px rgba(0,0,0,.35);
+}
+#startScreen h1 { margin: 0 0 4px; color: #2d6a4f; }
+.subtitle { margin: 0 0 12px; color: #555; }
+#startScreen input { display: block; margin: 8px 0; padding: 8px; width: 95%; font-size: 16px; }
+#authBox { margin-bottom: 10px; }
+#authBox label { display: block; font-weight: bold; color: #2d6a4f; font-size: 14px; }
+.authRow { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; }
+button.auth { padding: 10px 14px; border-radius: 10px; border: none; cursor: pointer; font-size: 15px; font-weight: bold; }
+#btnRegister { background: #2d9d5f; color: #fff; }
+#btnRegister:hover { background: #238347; }
+#btnLogin { background: #2d6a4f; color: #fff; }
+#btnLogin:hover { background: #1b4332; }
+#btnGuest { background: #ffd23e; color: #333; }
+#btnGuest:hover { background: #f0bd00; }
+#authMsg { color: #2d6a4f; min-height: 18px; margin: 4px 0; font-size: 14px; font-weight: bold; }
+
+/* ---------- Celular: apelido, senha e botões visíveis sem rolar ---------- */
+@media (max-width: 600px) {
+  /* A tela inicial começa no topo (não no meio) e cabe na altura da tela. */
+  #startScreen { top: 8px; transform: translateX(-50%); max-height: calc(100vh - 16px); padding: 14px 16px; width: 94vw; }
+  #startScreen h1 { font-size: 24px; }
+  .subtitle { font-size: 14px; }
+  #startScreen input { padding: 10px 8px; }
+  .authRow { flex-wrap: nowrap; }
+  button.auth { flex: 1; padding: 10px 6px; font-size: 14px; }
+  #preview { height: 140px !important; }
+  button.big { width: 100%; }
+  #scoreboard { min-width: 0; width: 92vw; }
+  #shop { width: calc(100vw - 24px); right: 12px; left: 12px; }
+}
+button.big { font-size: 20px; padding: 10px 28px; background: #2d9d5f; color: #fff; border: none; border-radius: 10px; cursor: pointer; }
+button.big:hover { background: #238347; }
+.hint { color: #666; font-size: 13px; }
+#joinMsg { color: #c1121f; min-height: 18px; }
+.cat { margin: 10px 0; }
+.cat .items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+button.item { padding: 5px 9px; border-radius: 8px; border: 1px solid #999; background: #f1f1f1; cursor: pointer; font-size: 13px; }
+button.item.equipped { background: #b7e4c7; border-color: #2d6a4f; font-weight: bold; }
+button.item.locked { opacity: .65; }
+
+#hud {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 20;
+  display: flex; gap: 14px; align-items: center;
+  background: rgba(0,0,0,.55); color: #fff; padding: 8px 14px; font-size: 15px;
+}
+#hud button { padding: 5px 10px; border-radius: 8px; border: none; cursor: pointer; }
+
+#shop {
+  position: absolute; top: 60px; right: 12px; width: 340px; max-height: 80vh; overflow-y: auto;
+  background: #fff; border: 3px solid #2d6a4f; border-radius: 12px; padding: 14px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.35); z-index: 50;
+}
+/* O botão Fechar fica sempre visível no rodapé da loja, mesmo com rolagem. */
+#btnCloseShop {
+  position: sticky; bottom: 0; width: 100%; margin-top: 10px;
+  padding: 10px; font-size: 16px; background: #2d9d5f; color: #fff;
+  border: none; border-radius: 10px; cursor: pointer;
+}
+#shamanMenu {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 10;
+  background: rgba(255, 210, 62, .95); border: 2px solid #8b5a2b; border-radius: 10px;
+  padding: 8px 12px; font-size: 14px;
+}
+#shamanMenu button { margin: 0 3px; padding: 5px 9px; border-radius: 8px; cursor: pointer; }
+#shamanMenu button.sel { background: #2d6a4f; color: #fff; }
+
+#scoreboard {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 60;
+  background: rgba(255,255,255,.97); border: 3px solid #2d6a4f; border-radius: 12px;
+  padding: 16px 22px; min-width: 420px; box-shadow: 0 8px 30px rgba(0,0,0,.4);
+}
+#scoreboard h3 { margin: 0 0 10px; }
+#scoreboard table { border-collapse: collapse; width: 100%; }
+#scoreboard th, #scoreboard td { border-bottom: 1px solid #ddd; padding: 5px 8px; text-align: left; }
+#scoreboard tr.leader { background: #fff3bf; font-weight: bold; }
+
+#banner {
+  position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 40;
+  background: rgba(255, 210, 62, .95); padding: 10px 18px; border-radius: 10px;
+  font-weight: bold; font-size: 15px; max-width: 80vw; text-align: center;
+}
+#toast {
+  position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 40;
+  background: rgba(0,0,0,.75); color: #fff; padding: 8px 16px; border-radius: 10px; font-size: 14px;
+}
+
+/* ---------- Controles de toque (só em telas de toque) ---------- */
+#touchControls {
+  position: absolute; bottom: 64px; left: 0; right: 0; z-index: 25;
+  justify-content: space-between; align-items: flex-end;
+  padding: 0 14px; pointer-events: none;
+}
+#touchControls > * { pointer-events: auto; }
+#game { touch-action: none; }
+#dpad {
+  display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(2, 56px); gap: 6px;
+}
+#dpad [data-key="w"] { grid-column: 2; grid-row: 1; }
+#dpad [data-key="a"] { grid-column: 1; grid-row: 2; }
+#dpad [data-key="s"] { grid-column: 2; grid-row: 2; }
+#dpad [data-key="d"] { grid-column: 3; grid-row: 2; }
+.tbtn, #touchJump {
+  border-radius: 50%; border: 2px solid rgba(255,255,255,.75);
+  background: rgba(0,0,0,.45); color: #fff; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tbtn { width: 56px; height: 56px; font-size: 24px; }
+.tbtn.active, #touchJump.active { background: rgba(45,157,95,.85); }
+#touchJump {
+  width: 96px; height: 96px; font-size: 18px; font-weight: bold;
+  background: rgba(45,157,95,.75);
+}

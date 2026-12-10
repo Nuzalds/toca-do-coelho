@@ -1,0 +1,108 @@
+// Toca do Coelho — catálogo de personalização e itens do xamã.
+// Tudo é pago SÓ com cenouras (a moeda do jogo, ganha jogando).
+// Nada de dinheiro de verdade.
+// Preço 0 = grátis (padrão). Itens comprados ficam com o jogador na sessão
+// (e salvos no navegador dele). O servidor valida a compra: só deixa comprar
+// se o jogador tiver cenouras suficientes.
+
+const FUR_COLORS = [
+  { id: "branco", name: "Branco", price: 0, color: "#f5f0e6" },
+  { id: "marrom", name: "Marrom", price: 0, color: "#a67c52" },
+  { id: "cinza", name: "Cinza", price: 2, color: "#9a9a9a" },
+  { id: "caramelo", name: "Caramelo", price: 2, color: "#d9a066" },
+  { id: "preto", name: "Preto", price: 3, color: "#3a3a3a" },
+  { id: "rosa", name: "Rosa", price: 4, color: "#f4a7b9" },
+  { id: "dourado", name: "Dourado", price: 6, color: "#e8b64c" },
+];
+
+const HAIR_STYLES = [
+  { id: "nenhum", name: "Sem cabelo", price: 0 },
+  { id: "topete", name: "Topete", price: 2 },
+  { id: "franja", name: "Franja", price: 2 },
+  { id: "moicano", name: "Moicano", price: 3 },
+  { id: "comprido", name: "Cabelo comprido", price: 3 },
+  { id: "trancinhas", name: "Trancinhas", price: 4 },
+];
+
+const EYE_COLORS = [
+  { id: "castanho", name: "Castanho", price: 0, color: "#5b3a1e" },
+  { id: "azul", name: "Azul", price: 2, color: "#3a86ff" },
+  { id: "verde", name: "Verde", price: 2, color: "#2d9d5f" },
+  { id: "ambar", name: "Âmbar", price: 3, color: "#e07b00" },
+  { id: "violeta", name: "Violeta", price: 3, color: "#7b2fbe" },
+];
+
+const EAR_SHAPES = [
+  { id: "compridas", name: "Orelhas compridas", price: 0 },
+  { id: "caidas", name: "Orelhas caídas", price: 2 },
+  { id: "curtinhas", name: "Orelhas curtinhas", price: 2 },
+  { id: "dobrada", name: "Uma orelha dobrada", price: 3 },
+];
+
+const HATS = [
+  { id: "nenhum", name: "Sem chapéu", price: 0 },
+  { id: "festa", name: "Chapéu de Festa", price: 2 },
+  { id: "palha", name: "Chapéu de Palha", price: 3 },
+  { id: "bone", name: "Boné Vermelho", price: 4 },
+  { id: "cartola", name: "Cartola", price: 5 },
+  { id: "coroa", name: "Coroa Dourada", price: 10 },
+];
+
+const CLOTHES = [
+  { id: "nenhuma", name: "Sem roupinha", price: 0 },
+  { id: "camiseta", name: "Camiseta Azul", price: 3 },
+  { id: "vestido", name: "Vestido Rosa", price: 4 },
+  { id: "casaco", name: "Casaco Verde", price: 5 },
+  { id: "super", name: "Fantasia de Super-Coelho", price: 8 },
+];
+
+const WINGS = [
+  { id: "nenhuma", name: "Sem asas", price: 0 },
+  { id: "brancas", name: "Asas Brancas", price: 6, fly: true },
+  { id: "borboleta", name: "Asas de Borboleta", price: 8, fly: true },
+];
+
+// Itens do XAMÃ — não são comprados: só quem é o xamã da rodada pode usar.
+// São ferramentas de ajuda/construção, não aparência.
+const SHAMAN_ITEMS = [
+  { id: "tabua", name: "Tábua", key: "1", desc: "Ponte sobre a lava ou plataforma para andar" },
+  { id: "caixa", name: "Caixa", key: "2", desc: "Degrau para subir — empilhe 2 para chegar bem alto" },
+  { id: "balao", name: "Balão", key: "3", desc: "Plataforma flutuante que sobe e desce" },
+  { id: "trampolim", name: "Trampolim", key: "4", desc: "Impulsiona o coelho para bem alto" },
+];
+
+const SHAMAN_LIMITS = { maxObjectsPerMap: 10, objectLifetimeSeconds: 30, balloonLifetimeSeconds: 20, placeCooldownMs: 1000 };
+
+// Aparência padrão de um coelho novo.
+const DEFAULT_APPEARANCE = {
+  fur: "branco",
+  hair: "nenhum",
+  eyes: "castanho",
+  ears: "compridas",
+  hat: "nenhum",
+  clothes: "nenhuma",
+  wings: "nenhuma",
+};
+
+const CATALOG = {
+  fur: FUR_COLORS,
+  hair: HAIR_STYLES,
+  eyes: EYE_COLORS,
+  ears: EAR_SHAPES,
+  hat: HATS,
+  clothes: CLOTHES,
+  wings: WINGS,
+};
+
+function findItem(category, id) {
+  const list = CATALOG[category];
+  if (!list) return null;
+  return list.find((it) => it.id === id) || null;
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { FUR_COLORS, HAIR_STYLES, EYE_COLORS, EAR_SHAPES, HATS, CLOTHES, WINGS, SHAMAN_ITEMS, SHAMAN_LIMITS, DEFAULT_APPEARANCE, CATALOG, findItem };
+}
+if (typeof window !== "undefined") {
+  window.TOCA_ITEMS = { FUR_COLORS, HAIR_STYLES, EYE_COLORS, EAR_SHAPES, HATS, CLOTHES, WINGS, SHAMAN_ITEMS, SHAMAN_LIMITS, DEFAULT_APPEARANCE, CATALOG, findItem };
+}

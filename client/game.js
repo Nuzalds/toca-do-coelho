@@ -1,0 +1,619 @@
+// Toca do Coelho — jogo no navegador (Three.js).
+// Câmera e fundo FIXOS (não rolam): só os coelhos se movem.
+// Controles: WASD/setas = andar, ESPAÇO = pular (ou VOAR, com asas: segure
+// ESPAÇO para subir). Xamã: teclas 1-4 escolhem o item, clique no chão coloca.
+
+const Game = {
+  scene: null, camera: null, renderer: null,
+  map: null, mapGroup: null,
+  myNick: null, myRabbit: null, myAnimated: null,
+  pos: { x: 0, y: 0, z: 8, vy: 0, grounded: true },
+  keys: {},
+  hasCarrot: false,
+  carriedCarrot: null,
+  carrots: new Map(), // id -> {mesh, data}
+  remotes: new Map(), // nickname -> {group, animated, x, y, z, tx, ty, tz}
+  shamanObjects: new Map(), // id -> {mesh, data}
+  isShaman: false,
+  selectedShamanItem: "tabua",
+  flying: false,
+  joined: false,
+  previewMode: true,
+  previewRabbit: null,
+  lastMoveSent: 0,
+  lastBurn: 0,
+  lavaFlash: 0,
+};
+
+const SPEED = 5;
+const JUMP_V = 8;
+const WINGS_MAX_Y = 2.5;
+
+function initThree() {
+  const canvas = document.getElementById("game");
+  Game.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  Game.renderer.setSize(window.innerWidth, window.innerHeight);
+  Game.scene = new THREE.Scene();
+  Game.scene.background = new THREE.Color(0x8ecae6);
+  // Câmera FIXA: o mapa inteiro cabe na tela; o fundo não rola.
+  Game.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
+  Game.camera.position.set(0, 11, 14);
+  Game.camera.lookAt(0, 0, -0.5);
+  const light = new THREE.DirectionalLight(0xffffff, 1.1);
+  light.position.set(10, 15, 10);
+  Game.scene.add(light);
+  Game.scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  window.addEventListener("resize", () => {
+    Game.camera.aspect = window.innerWidth / window.innerHeight;
+    Game.camera.updateProjectionMatrix();
+    Game.renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+}
+
+// Prévia do coelho na tela inicial (gira devagar, num canvas próprio).
+function startPreview(appearance) {
+  const canvas = document.getElementById("preview");
+  // No celular a prévia é mais baixa, para apelido, senha e botões
+  // caberem na tela sem rolar (ver o CSS da #startScreen).
+  const previewH = window.innerWidth < 600 ? 140 : 220;
+  Game.previewRenderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  Game.previewRenderer.setSize(canvas.clientWidth || 520, previewH);
+  Game.previewScene = new THREE.Scene();
+  Game.previewScene.background = new THREE.Color(0x8ecae6);
+  Game.previewCamera = new THREE.PerspectiveCamera(50, (canvas.clientWidth || 520) / previewH, 0.1, 100);
+  Game.previewCamera.position.set(0, 1.6, 3.6);
+  Game.previewCamera.lookAt(0, 0.6, 0);
+  const light = new THREE.DirectionalLight(0xffffff, 1.1);
+  light.position.set(2, 4, 3);
+  Game.previewScene.add(light);
+  Game.previewScene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(2.2, 32),
+    new THREE.MeshStandardMaterial({ color: 0x7fb069 })
+  );
+  disc.rotation.x = -Math.PI / 2;
+  Game.previewScene.add(disc);
+  const built = buildRabbit(appearance, false);
+  Game.previewRabbit = built.group;
+  Game.previewScene.add(built.group);
+  Game.previewMode = true;
+  const clock = new THREE.Clock();
+  (function loop() {
+    if (!Game.previewMode) return;
+    requestAnimationFrame(loop);
+    Game.previewRabbit.rotation.y += clock.getDelta() * 0.8;
+    Game.previewRenderer.render(Game.previewScene, Game.previewCamera);
+  })();
+}
+
+function refreshPreview(appearance) {
+  if (!Game.previewRabbit || !Game.previewScene) return;
+  Game.previewScene.remove(Game.previewRabbit);
+  const built = buildRabbit(appearance, false);
+  Game.previewRabbit = built.group;
+  Game.previewScene.add(built.group);
+}
+
+function enterGame(map, appearance) {
+  Game.previewMode = false;
+  initThree();
+  Game.map = map;
+  Game.scene.background = new THREE.Color(map.skyColor);
+  loadMap(map);
+  const built = buildRabbit(appearance, Game.isShaman);
+  Game.myRabbit = built.group;
+  Game.myAnimated = built.animated;
+  Game.pos = { x: map.spawn.x, y: 0, z: map.spawn.z, vy: 0, grounded: true };
+  Game.myRabbit.position.set(Game.pos.x, 0, Game.pos.z);
+  Game.scene.add(Game.myRabbit);
+  Game.joined = true;
+  document.getElementById("startScreen").style.display = "none";
+  document.getElementById("gameContainer").style.display = "block";
+  document.getElementById("hud").style.display = "flex";
+  // Controles de toque só aparecem em telas de toque (celular/tablet);
+  // no computador eles ficam escondidos e não atrapalham teclado/mouse.
+  if (isTouchDevice()) document.getElementById("touchControls").style.display = "flex";
+  bindKeys();
+  bindTouch();
+  Game.clock = new THREE.Clock();
+  requestAnimationFrame(animate);
+}
+
+function loadMap(map) {
+  if (Game.mapGroup) Game.scene.remove(Game.mapGroup);
+  Game.mapGroup = buildMapGroup(map);
+  Game.scene.add(Game.mapGroup);
+  for (const c of Game.carrots.values()) Game.scene.remove(c.mesh);
+  Game.carrots.clear();
+  for (const o of Game.shamanObjects.values()) Game.scene.remove(o.mesh);
+  Game.shamanObjects.clear();
+}
+
+function syncCarrots(carrots) {
+  const seen = new Set();
+  for (const c of carrots) {
+    seen.add(c.id);
+    const existing = Game.carrots.get(c.id);
+    if (c.taken) {
+      if (existing) { Game.scene.remove(existing.mesh); Game.carrots.delete(c.id); }
+      continue;
+    }
+    if (existing) {
+      existing.mesh.position.set(c.x, c.y, c.z);
+      existing.data = c;
+    } else {
+      const mesh = buildCarrotMesh();
+      mesh.position.set(c.x, c.y, c.z);
+      Game.scene.add(mesh);
+      Game.carrots.set(c.id, { mesh, data: c });
+    }
+  }
+  for (const [id, c] of Game.carrots) {
+    if (!seen.has(id)) { Game.scene.remove(c.mesh); Game.carrots.delete(id); }
+  }
+}
+
+function syncObjects(objects) {
+  const seen = new Set();
+  for (const o of objects) {
+    seen.add(o.id);
+    if (!Game.shamanObjects.has(o.id)) {
+      const mesh = buildShamanObjectMesh(o);
+      Game.scene.add(mesh);
+      Game.shamanObjects.set(o.id, { mesh, data: o });
+    }
+  }
+  for (const [id, o] of Game.shamanObjects) {
+    if (!seen.has(id)) { Game.scene.remove(o.mesh); Game.shamanObjects.delete(id); }
+  }
+}
+
+function allPlatforms() {
+  const list = (Game.map.platforms || []).map((p) => ({ x: p.x, z: p.z, w: p.w, d: p.d, top: p.top }));
+  for (const o of Game.shamanObjects.values()) {
+    const top = o.data.item === "balao" ? 2.2 + Math.sin(Date.now() / 500) * 0.2 : o.data.top;
+    const size = o.data.item === "tabua" ? { w: 3, d: 0.8 } : o.data.item === "caixa" ? { w: 1, d: 1 } : o.data.item === "balao" ? { w: 0.9, d: 0.9 } : { w: 1.2, d: 1.2 };
+    list.push({ x: o.data.x, z: o.data.z, w: size.w, d: size.d, top, kind: o.data.item });
+  }
+  return list;
+}
+
+function bindKeys() {
+  document.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    Game.keys[k] = true;
+    if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
+    if (k === " " && Game.joined && !Game.keys._spaceHeld) {
+      Game.keys._spaceHeld = true;
+      // pulo (sem asas) — com asas, segurar ESPAÇO voa (tratado no loop)
+      if (!hasWings() && Game.pos.grounded) {
+        Game.pos.vy = JUMP_V;
+        Game.pos.grounded = false;
+      }
+    }
+    if (Game.isShaman && ["1", "2", "3", "4"].includes(k)) {
+      const items = ["tabua", "caixa", "balao", "trampolim"];
+      Game.selectedShamanItem = items[Number(k) - 1];
+      updateShamanMenu();
+    }
+  });
+  document.addEventListener("keyup", (e) => {
+    const k = e.key.toLowerCase();
+    Game.keys[k] = false;
+    if (k === " ") Game.keys._spaceHeld = false;
+  });
+  document.getElementById("game").addEventListener("click", onCanvasClick);
+  // Toque no chão também coloca o item do xamã (celular/tablet).
+  document.getElementById("game").addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    placeShamanAt(t.clientX, t.clientY);
+  }, { passive: false });
+}
+
+// O aparelho tem tela de toque? (celular/tablet)
+function isTouchDevice() {
+  return ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+}
+
+// Controles de toque: setas na tela andam, PULAR pula (ou voa com asas,
+// enquanto segurado). Segurar o botão é igual a segurar a tecla: dá para
+// andar e pular ao mesmo tempo com dois dedos.
+function bindTouch() {
+  document.querySelectorAll("#touchControls [data-key]").forEach((btn) => {
+    const k = btn.dataset.key;
+    const on = (e) => { e.preventDefault(); Game.keys[k] = true; btn.classList.add("active"); };
+    const off = (e) => { e.preventDefault(); Game.keys[k] = false; btn.classList.remove("active"); };
+    btn.addEventListener("touchstart", on, { passive: false });
+    btn.addEventListener("touchend", off, { passive: false });
+    btn.addEventListener("touchcancel", off, { passive: false });
+  });
+  const jump = document.getElementById("touchJump");
+  const jumpOn = (e) => {
+    e.preventDefault();
+    Game.keys[" "] = true;
+    if (!hasWings() && Game.pos.grounded) {
+      Game.pos.vy = JUMP_V;
+      Game.pos.grounded = false;
+    }
+    jump.classList.add("active");
+  };
+  const jumpOff = (e) => {
+    e.preventDefault();
+    Game.keys[" "] = false;
+    Game.keys._spaceHeld = false;
+    jump.classList.remove("active");
+  };
+  jump.addEventListener("touchstart", jumpOn, { passive: false });
+  jump.addEventListener("touchend", jumpOff, { passive: false });
+  jump.addEventListener("touchcancel", jumpOff, { passive: false });
+}
+
+function hasWings() {
+  return Game.myAppearance && Game.myAppearance.wings && Game.myAppearance.wings !== "nenhuma";
+}
+
+function onCanvasClick(e) {
+  placeShamanAt(e.clientX, e.clientY);
+}
+
+// Xamã coloca o item no ponto do chão tocado/clicado.
+function placeShamanAt(clientX, clientY) {
+  if (!Game.isShaman || !Game.joined) return;
+  const rect = Game.renderer.domElement.getBoundingClientRect();
+  const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+  const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera({ x: nx, y: ny }, Game.camera);
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const point = new THREE.Vector3();
+  ray.ray.intersectPlane(plane, point);
+  if (point) {
+    TocaSocket.send({ type: "place", item: Game.selectedShamanItem, x: Math.round(point.x * 10) / 10, z: Math.round(point.z * 10) / 10 });
+  }
+}
+
+function animate() {
+  if (!Game.joined) return;
+  requestAnimationFrame(animate);
+  const dt = Math.min(Game.clock.getDelta(), 0.05);
+  const P = window.TOCA_PHYSICS;
+  const map = Game.map;
+
+  // direção (WASD / setas)
+  let dx = 0, dz = 0;
+  if (Game.keys["w"] || Game.keys["arrowup"]) dz -= 1;
+  if (Game.keys["s"] || Game.keys["arrowdown"]) dz += 1;
+  if (Game.keys["a"] || Game.keys["arrowleft"]) dx -= 1;
+  if (Game.keys["d"] || Game.keys["arrowright"]) dx += 1;
+  const len = Math.hypot(dx, dz);
+  if (len > 0) { dx /= len; dz /= len; }
+
+  const prevX = Game.pos.x, prevZ = Game.pos.z;
+  let nx = Game.pos.x + dx * SPEED * dt;
+  let nz = Game.pos.z + dz * SPEED * dt;
+  nx = Math.max(-9.5, Math.min(9.5, nx));
+  nz = Math.max(-9.5, Math.min(9.5, nz));
+  // paredes do labirinto bloqueiam
+  if (P.hitsWall(map, nx, Game.pos.z, 0.35)) nx = Game.pos.x;
+  if (P.hitsWall(map, nx, nz, 0.35)) nz = Game.pos.z;
+  const fixed = P.resolveCircleObstacles(map, nx, nz, 0.35);
+  nx = fixed.x; nz = fixed.z;
+  Game.pos.x = nx; Game.pos.z = nz;
+
+  // vertical: asas voam, senão gravidade + pulo
+  const platforms = allPlatforms();
+  const prevY = Game.pos.y;
+  if (hasWings() && Game.keys[" "]) {
+    // Voar: segure ESPAÇO para subir (até 2,5 de altura). Se já estiver
+    // acima disso (ex.: no platô do mapa 4), o voo só segura a altura.
+    if (Game.pos.y < WINGS_MAX_Y) {
+      Game.pos.y = Math.min(Game.pos.y + 3.5 * dt, WINGS_MAX_Y);
+    }
+    Game.pos.vy = 0;
+    Game.flying = true;
+    Game.pos.grounded = false;
+  } else {
+    Game.flying = false;
+    Game.pos.vy -= map.gravity * dt;
+    Game.pos.y += Game.pos.vy * dt;
+    const top = P.landingTop(platforms, Game.pos.x, Game.pos.z, prevY, Game.pos.y);
+    if (top !== null) {
+      const kind = platforms.find((p) => p.top === top && P.pointInCenteredRect(Game.pos.x, Game.pos.z, p.x, p.z, p.w, p.d));
+      Game.pos.y = top;
+      Game.pos.vy = kind && kind.kind === "trampolim" ? 11 : 0;
+      Game.pos.grounded = !(kind && kind.kind === "trampolim");
+    } else if (Game.pos.y <= 0) {
+      Game.pos.y = 0; Game.pos.vy = 0; Game.pos.grounded = true;
+    } else {
+      Game.pos.grounded = false;
+    }
+  }
+
+  // lava queima / buraco derruba
+  const now = Date.now();
+  if (now - Game.lastBurn > 1500) {
+    // abovePlatform, não standingOn: quem pula da pedra (ou cai de volta
+    // nela) está acima do topo e não pode queimar — ver shared/physics.js.
+    const overSolid = P.abovePlatform(platforms, Game.pos.x, Game.pos.z, Game.pos.y);
+    if ((P.inLava(map, Game.pos.x, Game.pos.z, Game.pos.y) && !overSolid) || Game.pos.y < -1) {
+      Game.lastBurn = now;
+      dropCarriedCarrot();
+      Game.hasCarrot = false;
+      Game.pos.x = map.spawn.x; Game.pos.z = map.spawn.z; Game.pos.y = 0; Game.pos.vy = 0;
+      TocaSocket.send({ type: "burned" });
+      toast("Você se queimou! Voltou ao início sem a cenoura.");
+    }
+  }
+
+  // pegar cenoura
+  if (!Game.hasCarrot) {
+    for (const [id, c] of Game.carrots) {
+      const d = P.dist3(Game.pos.x, Game.pos.y + 0.3, Game.pos.z, c.data.x, c.data.y, c.data.z);
+      if (d < 0.8) {
+        TocaSocket.send({ type: "pickup", carrotId: id, x: Game.pos.x, y: Game.pos.y, z: Game.pos.z });
+        Game.hasCarrot = true;
+        attachCarriedCarrot(c.mesh);
+        Game.carrots.delete(id);
+        break;
+      }
+    }
+  }
+
+  // entrar na toca com a cenoura
+  if (Game.hasCarrot) {
+    const hole = map.hole;
+    const d = P.dist3(Game.pos.x, Game.pos.y, Game.pos.z, hole.x, hole.y, hole.z);
+    if (d < 0.9) {
+      TocaSocket.send({ type: "hole", x: Game.pos.x, y: Game.pos.y, z: Game.pos.z });
+      Game.hasCarrot = false;
+      dropCarriedCarrot();
+    }
+  }
+
+  // virar o coelho para onde anda + balanço das asas
+  if (len > 0) {
+    Game.myRabbit.rotation.y = Math.atan2(dx, dz);
+  }
+  if (Game.myAnimated && Game.myAnimated.wings) {
+    const flap = Math.sin(Date.now() / 90) * 0.4;
+    Game.myAnimated.wings.left.rotation.z = -0.35 - flap;
+    Game.myAnimated.wings.right.rotation.z = 0.35 + flap;
+  }
+  Game.myRabbit.position.set(Game.pos.x, Game.pos.y, Game.pos.z);
+
+  // balanço das cenouras no chão
+  for (const c of Game.carrots.values()) {
+    c.mesh.rotation.y += dt * 1.5;
+  }
+
+  // envia posição (10x por segundo)
+  if (now - Game.lastMoveSent > 100) {
+    Game.lastMoveSent = now;
+    TocaSocket.send({ type: "move", x: Game.pos.x, y: Game.pos.y, z: Game.pos.z, hasCarrot: Game.hasCarrot });
+  }
+
+  Game.renderer.render(Game.scene, Game.camera);
+}
+
+function attachCarriedCarrot(mesh) {
+  dropCarriedCarrot();
+  Game.carriedCarrot = mesh;
+  mesh.position.set(0, 0.35, -0.55);
+  mesh.rotation.set(0, 0, 0);
+  Game.myRabbit.add(mesh);
+}
+
+function dropCarriedCarrot() {
+  if (Game.carriedCarrot) {
+    Game.myRabbit.remove(Game.carriedCarrot);
+    Game.carriedCarrot = null;
+  }
+}
+
+// ---------- mensagens do servidor ----------
+function handleServerMessage(data) {
+  // Chegam antes de entrar no jogo: o servidor avisa se o cadastro
+  // existe e responde ao criar conta / entrar.
+  if (data.type === "hello") {
+    if (typeof window.onServerHello === "function") window.onServerHello(data);
+    return;
+  }
+  if (data.type === "registerResult" || data.type === "loginResult") {
+    if (typeof window.onAuthResult === "function") window.onAuthResult(data);
+    return;
+  }
+  if (data.type === "joined") {
+    Game.myNick = data.nickname;
+    Game.isShaman = data.shaman === data.nickname;
+    // Quem entrou com conta: aparência, itens e cenouras vêm do banco.
+    if (data.appearance) window._myAppearance = data.appearance;
+    if (data.owned && typeof window.syncShopSave === "function") window.syncShopSave(data.owned, data.appearance);
+    Game.myAppearance = window._myAppearance || {};
+    enterGame(data.map, Game.myAppearance);
+    syncCarrots(data.carrots || []);
+    updateHud({ mapIndex: data.mapIndex, timeLeft: 60 });
+    if (data.myCarrots !== undefined && data.myCarrots !== null) updateMyScore(null, data.myCarrots);
+    toast(data.shaman === data.nickname ? "Você é o XAMÃ deste mapa! Ajude os outros coelhos." : `Xamã deste mapa: ${data.shaman}`);
+    return;
+  }
+  if (!Game.joined) return;
+
+  if (data.type === "mapStart") {
+    Game.map = data.map;
+    Game.isShaman = data.shaman === Game.myNick;
+    rebuildMyRabbit();
+    loadMap(data.map);
+    syncCarrots(data.carrots || []);
+    Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true };
+    Game.hasCarrot = false;
+    dropCarriedCarrot();
+    updateHud({ mapIndex: data.mapIndex, timeLeft: data.timeLeft });
+    showBanner(`Mapa ${data.mapIndex + 1}: ${data.map.name} — ${data.map.tip}`);
+    toast(data.shaman === Game.myNick ? "Você é o XAMÃ! Use as teclas 1-4 e clique no chão." : `Xamã: ${data.shaman}`);
+    updateShamanMenu();
+    return;
+  }
+  if (data.type === "state") {
+    syncCarrots(data.carrots || []);
+    syncObjects(data.objects || []);
+    updateHud({ mapIndex: data.mapIndex, timeLeft: data.timeLeft, finishCountdown: data.finishCountdown });
+    // jogadores remotos
+    const seen = new Set();
+    for (const p of data.players) {
+      if (p.nickname === Game.myNick) {
+        if (p.isShaman !== Game.isShaman) { Game.isShaman = p.isShaman; rebuildMyRabbit(); updateShamanMenu(); }
+        if (p.score !== undefined) updateMyScore(p.score, p.carrots);
+        continue;
+      }
+      seen.add(p.nickname);
+      let r = Game.remotes.get(p.nickname);
+      if (!r) {
+        const built = buildRabbit(p.appearance || {}, p.isShaman);
+        r = { group: built.group, animated: built.animated, x: p.x, y: p.y, z: p.z };
+        Game.scene.add(built.group);
+        Game.remotes.set(p.nickname, r);
+      }
+      r.tx = p.x; r.ty = p.y; r.tz = p.z;
+      r.group.position.x += (r.tx - r.group.position.x) * 0.3;
+      r.group.position.y += (r.ty - r.group.position.y) * 0.3;
+      r.group.position.z += (r.tz - r.group.position.z) * 0.3;
+      if (p.hasCarrot && !r.carrotMesh) {
+        r.carrotMesh = buildCarrotMesh();
+        r.carrotMesh.position.set(0, 0.35, -0.55);
+        r.group.add(r.carrotMesh);
+      } else if (!p.hasCarrot && r.carrotMesh) {
+        r.group.remove(r.carrotMesh);
+        r.carrotMesh = null;
+      }
+    }
+    for (const [nick, r] of Game.remotes) {
+      if (!seen.has(nick)) { Game.scene.remove(r.group); Game.remotes.delete(nick); }
+    }
+    return;
+  }
+  if (data.type === "carrotTaken") {
+    if (data.by === Game.myNick) toast(`Cenoura! +1 ponto (total: ${data.score})`);
+    return;
+  }
+  if (data.type === "holeEntry") {
+    toast(data.bonus ? `${data.nickname} entrou na toca em ${data.position}º lugar! +${data.bonus} de bônus!` : `${data.nickname} entrou na toca em ${data.position}º lugar!`);
+    return;
+  }
+  if (data.type === "holeOpened") {
+    showBanner(data.message);
+    return;
+  }
+  if (data.type === "mapEnd") {
+    showScoreboard(`Fim do mapa — ${data.winner ? `vencedor: ${data.winner}` : "ninguém pontuou"}`, data.scoreboard, `Próximo xamã: ${data.nextShaman}`);
+    return;
+  }
+  if (data.type === "gameEnd") {
+    showScoreboard(`Fim de jogo! Campeão: ${data.winner}`, data.scoreboard, "Clique em Jogar de novo para recomeçar.");
+    document.getElementById("btnRestart").style.display = "inline-block";
+    return;
+  }
+  if (data.type === "buyResult" || data.type === "equipResult") {
+    toast(data.reason);
+    if (data.appearance) { Game.myAppearance = data.appearance; rebuildMyRabbit(); }
+    if (data.carrots !== undefined) updateMyScore(null, data.carrots);
+    // Sincroniza a compra com o save do navegador (localStorage): sem
+    // isso a loja continuava mostrando o item como não comprado e a
+    // compra sumia ao recarregar a página.
+    if (data.ok && data.owned && typeof window.syncShopSave === "function") {
+      window.syncShopSave(data.owned, data.appearance);
+    }
+    refreshShop();
+    return;
+  }
+  if (data.type === "roomFull") {
+    toast(data.message);
+    return;
+  }
+  if (data.type === "respawned") {
+    toast(data.message);
+    return;
+  }
+  if (data.type === "shamanChanged") {
+    Game.isShaman = data.shaman === Game.myNick;
+    rebuildMyRabbit();
+    updateShamanMenu();
+    toast(`Novo xamã: ${data.shaman}`);
+    return;
+  }
+}
+
+function rebuildMyRabbit() {
+  if (!Game.myRabbit) return;
+  Game.scene.remove(Game.myRabbit);
+  const built = buildRabbit(Game.myAppearance || {}, Game.isShaman);
+  Game.myRabbit = built.group;
+  Game.myAnimated = built.animated;
+  Game.myRabbit.position.set(Game.pos.x, Game.pos.y, Game.pos.z);
+  Game.scene.add(Game.myRabbit);
+  if (Game.hasCarrot && Game.carriedCarrot) {
+    Game.myRabbit.add(Game.carriedCarrot);
+  }
+}
+
+// ---------- HUD ----------
+function updateHud(info) {
+  if (info.mapIndex !== undefined && Game.map) {
+    document.getElementById("hudMap").textContent = `Mapa ${info.mapIndex + 1}/5: ${Game.map.name}`;
+  }
+  if (info.timeLeft !== undefined) {
+    const t = info.finishCountdown !== null && info.finishCountdown !== undefined ? `Fim em ${info.finishCountdown}s` : `${info.timeLeft}s`;
+    document.getElementById("hudTime").textContent = t;
+  }
+}
+
+function updateMyScore(score, carrots) {
+  if (score !== null && score !== undefined) document.getElementById("hudPoints").textContent = `${score} pts`;
+  if (carrots !== null && carrots !== undefined) document.getElementById("hudCarrots").textContent = `${carrots} cenouras`;
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.display = "none"; }, 4000);
+}
+
+function showBanner(msg) {
+  const el = document.getElementById("banner");
+  el.textContent = msg;
+  el.style.display = "block";
+  setTimeout(() => { el.style.display = "none"; }, 6000);
+}
+
+function showScoreboard(title, board, footer) {
+  const el = document.getElementById("scoreboard");
+  let html = `<h3>${title}</h3><table><tr><th>#</th><th>Coelho</th><th>Pontos</th><th>Média</th><th>Chegadas</th><th>Cenouras</th></tr>`;
+  for (const row of board) {
+    const medal = row.posicao === 1 ? "👑 " : "";
+    const chegada = row.chegadas.length ? row.chegadas.map((c) => c + "º").join(", ") : "—";
+    html += `<tr class="${row.posicao === 1 ? "leader" : ""}"><td>${row.posicao}º</td><td>${medal}${row.nickname}${row.xama ? " (xamã)" : ""}</td><td>${row.pontos}</td><td>${row.media}</td><td>${chegada}</td><td>${row.cenouras}</td></tr>`;
+  }
+  html += `</table><p>${footer}</p>`;
+  el.innerHTML = html;
+  el.style.display = "block";
+  setTimeout(() => { el.style.display = "none"; }, 9000);
+}
+
+function updateShamanMenu() {
+  const menu = document.getElementById("shamanMenu");
+  if (Game.isShaman && Game.joined) {
+    menu.style.display = "block";
+    const items = window.TOCA_ITEMS ? window.TOCA_ITEMS.SHAMAN_ITEMS : [];
+    menu.innerHTML = "<b>Você é o XAMÃ!</b> Clique no chão para colocar: " + items.map((it) =>
+      `<button data-item="${it.id}" class="${Game.selectedShamanItem === it.id ? "sel" : ""}">[${it.key}] ${it.name}</button>`
+    ).join(" ") + "<span> — ajuda os coelhos a chegarem às cenouras e à toca!</span>";
+    menu.querySelectorAll("button").forEach((b) => {
+      b.onclick = () => { Game.selectedShamanItem = b.dataset.item; updateShamanMenu(); };
+    });
+  } else {
+    menu.style.display = "none";
+  }
+}
