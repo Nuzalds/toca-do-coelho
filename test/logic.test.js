@@ -81,15 +81,16 @@ test("loja: sem cenouras não compra; comprando, gasta só a moeda (não o ranki
 test("sala: no máximo 10 jogadores", () => {
   assert.equal(logic.roomIsFull(9), false);
   assert.equal(logic.roomIsFull(10), true);
-  assert.equal(logic.totalMaps(), 5);
+  assert.equal(logic.totalMaps(), 4);
 });
 
-test("5 mapas: toca em posição diferente em cada um", () => {
-  assert.equal(MAPS.length, 5);
+test("4 mapas: toca em posição diferente em cada um", () => {
+  assert.equal(MAPS.length, 4);
   const holes = MAPS.map((m) => `${m.hole.x},${m.hole.z}`);
-  assert.equal(new Set(holes).size, 5);
+  assert.equal(new Set(holes).size, 4);
   for (const m of MAPS) {
-    assert.ok(m.carrots.length >= 2, `mapa ${m.id} precisa de cenouras`);
+    // v6+cenouras: quantidade cresce por mapa — 1, 2, 3, 4
+    assert.equal(m.carrots.length, m.id, `mapa ${m.id} tem que ter ${m.id} cenoura(s)`);
     assert.ok(m.spawn, `mapa ${m.id} precisa de spawn`);
   }
 });
@@ -105,15 +106,15 @@ test("cenouras nunca nascem na lava, num buraco ou dentro de parede", () => {
   }
 });
 
-test("mapa 4: a toca no alto NÃO é alcançável pulando nem voando — só com o xamã", () => {
-  const m4 = MAPS[3];
-  assert.equal(m4.hole.y, 3.3, "platô da toca subiu para 3,3 na v4");
+test("mapa 3: a toca no alto NÃO é alcançável pulando nem voando — só com o xamã", () => {
+  const m4 = MAPS[2];
+  assert.equal(m4.hole.y, 3.2, "platô da toca é 3,2 na v6 (pulo num aparelho lento chega a 3,26)");
   const apex = P.jumpApex(JUMP_VELOCITY, m4.gravity);
   assert.ok(apex < m4.hole.y, `pulo (${apex}) não alcança o platô (${m4.hole.y})`);
   assert.ok(WINGS_MAX_Y < m4.hole.y, `asas (até ${WINGS_MAX_Y}) não alcançam o platô`);
-  // 1 caixa só (1,0) + pulo (1,45) = 2,45 NÃO alcança 3,3
+  // 1 caixa só (1,0) + pulo (1,45) = 2,45 NÃO alcança 3,2
   assert.ok(1.0 + apex < m4.hole.y, "1 caixa + pulo não basta");
-  // 2 caixas empilhadas (2,0) + pulo (1,45) = 3,45 alcançam 3,3
+  // 2 caixas empilhadas (2,0) + pulo (1,45) = 3,45 alcançam 3,2
   assert.ok(2.0 + apex >= m4.hole.y, "2 caixas empilhadas + pulo alcançam a toca");
   // balão (2,2) + pulo também
   assert.ok(2.2 + apex >= m4.hole.y, "balão + pulo alcançam a toca");
@@ -279,22 +280,8 @@ test("espinho: pular da ilha por cima do espinho não espeta; cair nele espeta",
   }
 });
 
-test("mapa 3: 7 crateras, sem tapar o nascimento, as cenouras nem a toca", () => {
-  const m3 = MAPS[2];
-  const craters = m3.obstacles.filter((o) => o.kind === "cratera");
-  assert.equal(craters.length, 7, "v4: 7 crateras (eram 2)");
-  for (const c of craters) {
-    assert.ok(Math.abs(c.x) < 9.5 && Math.abs(c.z) < 9.5, "cratera dentro do mapa");
-    assert.ok(Math.hypot(c.x - m3.spawn.x, c.z - m3.spawn.z) > c.r + 0.8, "cratera no nascimento");
-    assert.ok(Math.hypot(c.x - m3.hole.x, c.z - m3.hole.z) > c.r + 0.8, "cratera na toca");
-    for (const carrot of m3.carrots) {
-      assert.ok(Math.hypot(c.x - carrot.x, c.z - carrot.z) > c.r + 0.8, "cratera na cenoura");
-    }
-  }
-});
-
-test("mapa 5 (labirinto): dá para chegar do início até as cenouras e até a toca, com caminho longo", () => {
-  const m5 = MAPS[4];
+test("mapa 4 (labirinto): dá para chegar do início até as cenouras e até a toca, com caminho longo", () => {
+  const m5 = MAPS[3];
   // BFS numa grade de 0,5 sobre o mapa (paredes bloqueiam), devolvendo a
   // distância em unidades — o caminho tem que ser LONGO na v4.
   function pathLength(from, to) {
@@ -347,7 +334,6 @@ test("mapa 5 (labirinto): dá para chegar do início até as cenouras e até a t
 
 test("física: pulo, pouso em plataforma e lava", () => {
   assert.ok(Math.abs(P.jumpApex(8, 22) - 1.45) < 0.02);
-  assert.ok(P.jumpApex(8, 8) > 3.5, "na lua o pulo é bem mais alto");
   const plats = [{ x: 0, z: 0, w: 3, d: 3, top: 1.0 }];
   assert.equal(P.landingTop(plats, 0, 0, 1.2, 0.8), 1.0);
   assert.equal(P.landingTop(plats, 5, 5, 1.2, 0.8), null);

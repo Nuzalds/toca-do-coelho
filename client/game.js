@@ -9,7 +9,10 @@ const Game = {
   myNick: null, myRabbit: null, myAnimated: null,
   pos: { x: 0, y: 0, z: 8, vy: 0, grounded: true },
   keys: {},
-  hasCarrot: false,
+  hasCarrot: false, // visual: mostra a cenoura nas costas do coelho
+  takenCarrots: new Set(), // cenouras que EU já peguei neste mapa (coleta por jogador)
+  pickedThisMap: 0, // quantas cenouras eu peguei neste mapa
+  enteredHole: false, // já entrei na toca neste mapa (conta uma só vez)
   carriedCarrot: null,
   carrots: new Map(), // id -> {mesh, data}
   remotes: new Map(), // nickname -> {group, animated, x, y, z, tx, ty, tz}
@@ -32,11 +35,26 @@ const Game = {
   lavaMeshes: [],
   cloudMeshes: [],
   occluders: [],
+  music: null, // áudio da música de fundo (v6)
+  musicMuted: false, // botão 🔊/🔇 no HUD; a escolha fica guardada
+  musicFailed: false, // o MP3 não carregou: o jogo segue sem música
 };
+
+// A escolha de som guardada no navegador (ligado é o padrão).
+try { Game.musicMuted = localStorage.getItem("toca-do-coelho-music") === "off"; } catch (e) { /* sem localStorage */ }
 
 const SPEED = 5;
 const JUMP_V = 8;
 const WINGS_MAX_Y = 2.5;
+// Altura do corpo do coelho para a colisão lateral (orelhas não contam):
+// se o vão da coisa sólida bate nesse corpo, o coelho não passa.
+const RABBIT_HEIGHT = 0.9;
+
+// Música de fundo (v6): "Monkeys Spinning Monkeys", de Kevin MacLeod
+// (incompetech.com, CC BY 3.0 — crédito na tela inicial e no README).
+// O MP3 não vai para o repositório (só aceita texto): o jogo carrega do
+// endereço externo, em loop. Se não carregar, o jogo segue normal.
+const MUSIC_URL = "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Monkeys%20Spinning%20Monkeys.mp3";
 
 function initThree() {
   const canvas = document.getElementById("game");
@@ -182,6 +200,7 @@ function enterGame(map, appearance) {
   Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
   Game.scene.add(Game.myRabbit);
   Game.joined = true;
+  startMusic(); // a música só começa depois de entrar no jogo (o navegador só deixa tocar som depois de um toque)
   document.getElementById("startScreen").style.display = "none";
   document.getElementById("gameContainer").style.display = "block";
   document.getElementById("hud").style.display = "flex";
@@ -211,8 +230,53 @@ function loadMap(map) {
   Game.shamanObjects.clear();
 }
 
+// ---------- música de fundo (v6) ----------
+function startMusic() {
+  if (Game.musicFailed) return;
+  if (Game.music) {
+    if (!Game.musicMuted) Game.music.play().catch(() => { Game.musicFailed = true; });
+    return;
+  }
+  try {
+    const audio = new Audio(MUSIC_URL);
+    audio.loop = true;
+    audio.volume = 0.4; // baixo/médio, sem estourar
+    audio.preload = "auto";
+    // Se o endereço não carregar (sem internet lá fora), o jogo segue
+    // normal e sem erro — só fica sem música.
+    audio.addEventListener("error", () => { Game.musicFailed = true; });
+    Game.music = audio;
+    if (!Game.musicMuted) audio.play().catch(() => { Game.musicFailed = true; });
+  } catch (e) {
+    Game.musicFailed = true;
+  }
+  updateMusicButton();
+}
+
+function toggleMusic() {
+  Game.musicMuted = !Game.musicMuted;
+  try { localStorage.setItem("toca-do-coelho-music", Game.musicMuted ? "off" : "on"); } catch (e) { /* sem localStorage */ }
+  if (Game.music && !Game.musicFailed) {
+    if (Game.musicMuted) Game.music.pause();
+    else Game.music.play().catch(() => { Game.musicFailed = true; });
+  }
+  updateMusicButton();
+}
+
+function updateMusicButton() {
+  const b = document.getElementById("btnMusic");
+  if (!b) return;
+  b.textContent = Game.musicMuted ? "🔇" : "🔊";
+  b.title = Game.musicMuted ? "Ligar a música" : "Desligar a música";
+}
+if (typeof document !== "undefined") {
+  const btnMusic = document.getElementById("btnMusic");
+  if (btnMusic) btnMusic.onclick = toggleMusic;
+  updateMusicButton();
+}
+
 // Luz do sol e luz ambiente de cada mapa (cor/intensidade vêm de
-// server/maps.js — a Lua Leve é fria e escura, o Mar de Lava é quente).
+// server/maps.js — o Mar de Lava é quente e alaranjado).
 function applyMapLighting(map) {
   if (!Game.sunLight || !Game.ambientLight) return;
   const sun = map.sun || { color: "#ffffff", intensity: 1.1 };
@@ -226,6 +290,13 @@ function applyMapLighting(map) {
 function syncCarrots(carrots) {
   const seen = new Set();
   for (const c of carrots) {
+    if (Game.takenCarrots.has(c.id)) {
+      // Eu já peguei esta neste mapa: ela some SÓ para mim — os outros
+      // ainda veem e podem pegar a mesma (coleta por jogador).
+      const taken = Game.carrots.get(c.id);
+      if (taken) { Game.scene.remove(taken.mesh); Game.carrots.delete(c.id); }
+      continue;
+    }
     seen.add(c.id);
     const existing = Game.carrots.get(c.id);
     if (c.taken) {
@@ -251,7 +322,15 @@ function syncObjects(objects) {
   const seen = new Set();
   for (const o of objects) {
     seen.add(o.id);
-    if (!Game.shamanObjects.has(o.id)) {
+    const existing = Game.shamanObjects.get(o.id);
+    if (!existing) {
+      const mesh = buildShamanObjectMesh(o);
+      Game.scene.add(mesh);
+      Game.shamanObjects.set(o.id, { mesh, data: o });
+    } else if (existing.data.bottom !== o.bottom || existing.data.top !== o.top) {
+      // A peça DESCEU (a peça de baixo expirou e o apoio sumiu): redesenha
+      // no lugar novo, em vez de deixar a malha antiga flutuando no ar.
+      Game.scene.remove(existing.mesh);
       const mesh = buildShamanObjectMesh(o);
       Game.scene.add(mesh);
       Game.shamanObjects.set(o.id, { mesh, data: o });
@@ -260,6 +339,21 @@ function syncObjects(objects) {
   for (const [id, o] of Game.shamanObjects) {
     if (!seen.has(id)) { Game.scene.remove(o.mesh); Game.shamanObjects.delete(id); }
   }
+}
+
+// Coisas SÓLIDAS para a colisão lateral (v6): plataformas do mapa, peças
+// do xamã e trampolim. O balão flutua e não bloqueia o lado.
+function solidBoxes() {
+  const list = [];
+  for (const p of Game.map.platforms || []) {
+    list.push({ x: p.x, z: p.z, w: p.w, d: p.d, bottom: 0, top: p.top });
+  }
+  for (const o of Game.shamanObjects.values()) {
+    if (o.data.item === "tabua") list.push({ x: o.data.x, z: o.data.z, w: 3, d: 0.8, bottom: o.data.bottom || 0, top: o.data.top });
+    else if (o.data.item === "caixa") list.push({ x: o.data.x, z: o.data.z, w: 1, d: 1, bottom: o.data.bottom || 0, top: o.data.top });
+    else if (o.data.item === "trampolim") list.push({ x: o.data.x, z: o.data.z, w: 1.2, d: 1.2, bottom: 0, top: 0.3 });
+  }
+  return list;
 }
 
 function allPlatforms() {
@@ -388,11 +482,40 @@ function animate() {
   let nz = Game.pos.z + dz * SPEED * dt;
   nx = Math.max(-9.5, Math.min(9.5, nx));
   nz = Math.max(-9.5, Math.min(9.5, nz));
-  // paredes do labirinto bloqueiam
+  // paredes bloqueiam (labirinto e borda da arena) — em qualquer altura:
+  // nem andando, nem pulando, nem voando, nem em cima de caixa empilhada
+  // se passa por dentro de parede (ver shared/physics.js hitsWall).
   if (P.hitsWall(map, nx, Game.pos.z, 0.35)) nx = Game.pos.x;
   if (P.hitsWall(map, nx, nz, 0.35)) nz = Game.pos.z;
   const fixed = P.resolveCircleObstacles(map, nx, nz, 0.35);
   nx = fixed.x; nz = fixed.z;
+  // A empurrada da pedra roda depois da checagem de parede e pode jogar
+  // o coelho para DENTRO de uma parede ou para fora da arena: a pedra
+  // perto da cerca (mapa 1) empurrava o coelho para o outro lado da
+  // cerca. Por isso a borda e as paredes são checadas DE NOVO depois da
+  // empurrada — o coelho nunca termina o passo dentro de parede.
+  nx = Math.max(-9.5, Math.min(9.5, nx));
+  nz = Math.max(-9.5, Math.min(9.5, nz));
+  if (P.hitsWall(map, nx, Game.pos.z, 0.35)) nx = Game.pos.x;
+  if (P.hitsWall(map, nx, nz, 0.35)) nz = Game.pos.z;
+  // coisas sólidas não se atravessam (v6): caixa, tábua, plataforma do
+  // mapa e trampolim bloqueiam o lado — o coelho não é fantasma. Ele só
+  // passa por cima quando os pés já estão acima do topo (pulou para subir).
+  const solids = solidBoxes();
+  // No ar (pulando ou caindo) o coelho NÃO desliza pela lateral da peça:
+  // se ele escorregasse para o lado enquanto sobe, passaria reto pela
+  // beirada da caixa/tábua/pedra antes de conseguir pousar em cima dela.
+  // Por isso, no ar o movimento lateral é cancelado por inteiro quando
+  // bate numa coisa sólida — ele sobe reto ao lado da peça e depois anda
+  // por cima dela. No chão o deslize continua (andar na diagonal
+  // contornando a peça), como nas paredes do labirinto.
+  const airborne = Game.pos.vy > 0 || !Game.pos.grounded;
+  if (airborne) {
+    if (P.solidBlocked(solids, Game.pos.x, Game.pos.z, nx, nz, 0.35, Game.pos.y, RABBIT_HEIGHT)) { nx = Game.pos.x; nz = Game.pos.z; }
+  } else {
+    if (P.solidBlocked(solids, Game.pos.x, Game.pos.z, nx, Game.pos.z, 0.35, Game.pos.y, RABBIT_HEIGHT)) nx = Game.pos.x;
+    if (P.solidBlocked(solids, Game.pos.x, Game.pos.z, nx, nz, 0.35, Game.pos.y, RABBIT_HEIGHT)) nz = Game.pos.z;
+  }
   Game.pos.x = nx; Game.pos.z = nz;
 
   // vertical: asas voam, senão gravidade + pulo
@@ -400,7 +523,7 @@ function animate() {
   const prevY = Game.pos.y;
   if (hasWings() && Game.keys[" "]) {
     // Voar: segure ESPAÇO para subir (até 2,5 de altura). Se já estiver
-    // acima disso (ex.: no platô do mapa 4), o voo só segura a altura.
+    // acima disso (ex.: no platô do mapa 3), o voo só segura a altura.
     if (Game.pos.y < WINGS_MAX_Y) {
       Game.pos.y = Math.min(Game.pos.y + 3.5 * dt, WINGS_MAX_Y);
     }
@@ -430,10 +553,15 @@ function animate() {
   if (now - Game.lastBurn > 1500) {
     // abovePlatform, não standingOn: quem pula da pedra (ou cai de volta
     // nela) está acima do topo e não pode queimar — ver shared/physics.js.
+    // E quem está SUBINDO (vy > 0) também não queima: o 1º quadro do pulo
+    // só levanta os pés até ~0,35, ainda abaixo da altura da lava (0,5) —
+    // sem isso, pular da margem para a pedra queimava no meio do pulo,
+    // antes mesmo de chegar na pedra (achado no teste de navegador da v6).
+    // Quem cai na lava (vy <= 0) continua queimando, como sempre.
     const overSolid = P.abovePlatform(platforms, Game.pos.x, Game.pos.z, Game.pos.y);
     const inLava = P.inLava(map, Game.pos.x, Game.pos.z, Game.pos.y);
     const inThorns = P.inThorns(map, Game.pos.x, Game.pos.z, Game.pos.y);
-    if (((inLava || inThorns) && !overSolid) || Game.pos.y < -1) {
+    if (((inLava || inThorns) && !overSolid && Game.pos.vy <= 0) || Game.pos.y < -1) {
       Game.lastBurn = now;
       dropCarriedCarrot();
       Game.hasCarrot = false;
@@ -446,26 +574,30 @@ function animate() {
     }
   }
 
-  // pegar cenoura
-  if (!Game.hasCarrot) {
-    for (const [id, c] of Game.carrots) {
-      const d = P.dist3(Game.pos.x, Game.pos.y + 0.3, Game.pos.z, c.data.x, c.data.y, c.data.z);
-      if (d < 0.8) {
-        TocaSocket.send({ type: "pickup", carrotId: id, x: Game.pos.x, y: Game.pos.y, z: Game.pos.z });
-        Game.hasCarrot = true;
-        attachCarriedCarrot(c.mesh);
-        Game.carrots.delete(id);
-        break;
-      }
+  // pegar cenoura (coleta POR JOGADOR: cada um pega a sua; a cenoura é
+  // fixa e não some para os outros — só para quem já pegou. Dá para pegar
+  // várias no mesmo mapa, uma de cada vez, antes de ir para a toca).
+  for (const [id, c] of Game.carrots) {
+    const d = P.dist3(Game.pos.x, Game.pos.y + 0.3, Game.pos.z, c.data.x, c.data.y, c.data.z);
+    if (d < 0.8) {
+      TocaSocket.send({ type: "pickup", carrotId: id, x: Game.pos.x, y: Game.pos.y, z: Game.pos.z });
+      Game.takenCarrots.add(id);
+      Game.pickedThisMap += 1;
+      Game.hasCarrot = true;
+      attachCarriedCarrot(c.mesh);
+      Game.carrots.delete(id);
+      break;
     }
   }
 
-  // entrar na toca com a cenoura
-  if (Game.hasCarrot) {
+  // entrar na toca com pelo menos 1 cenoura pega neste mapa (as cenouras
+  // vêm antes da toca) — uma só vez por mapa.
+  if (Game.pickedThisMap >= 1 && !Game.enteredHole) {
     const hole = map.hole;
     const d = P.dist3(Game.pos.x, Game.pos.y, Game.pos.z, hole.x, hole.y, hole.z);
     if (d < 0.9) {
       TocaSocket.send({ type: "hole", x: Game.pos.x, y: Game.pos.y, z: Game.pos.z });
+      Game.enteredHole = true;
       Game.hasCarrot = false;
       dropCarriedCarrot();
     }
@@ -559,6 +691,9 @@ function handleServerMessage(data) {
     Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true };
     Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
     Game.hasCarrot = false;
+    Game.takenCarrots = new Set(); // novo mapa: as cenouras voltam para todo mundo
+    Game.pickedThisMap = 0;
+    Game.enteredHole = false;
     dropCarriedCarrot();
     updateHud({ mapIndex: data.mapIndex, timeLeft: data.timeLeft });
     showBanner(`Mapa ${data.mapIndex + 1}: ${data.map.name} — ${data.map.tip}`);
@@ -673,7 +808,7 @@ function rebuildMyRabbit() {
 // ---------- HUD ----------
 function updateHud(info) {
   if (info.mapIndex !== undefined && Game.map) {
-    document.getElementById("hudMap").textContent = `Mapa ${info.mapIndex + 1}/5: ${Game.map.name}`;
+    document.getElementById("hudMap").textContent = `Mapa ${info.mapIndex + 1}/4: ${Game.map.name}`;
   }
   if (info.timeLeft !== undefined) {
     const t = info.finishCountdown !== null && info.finishCountdown !== undefined ? `Fim em ${info.finishCountdown}s` : `${info.timeLeft}s`;

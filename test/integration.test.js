@@ -75,7 +75,7 @@ function bufferMessages(ws) {
 // subir), então o primeiro jogador é o xamã e o mapa 1 começa em 1,5 s.
 // Tem que rodar antes dos outros: depois que um mapa começa, quem entra
 // no meio da partida não recebe mapStart.
-test("servidor: xamã empilha caixas — a 2ª no mesmo lugar sobe 1,0 (escada do mapa 4)", async () => {
+test("servidor: xamã empilha — caixa sobre caixa, caixa sobre tábua e tábua sobre caixa (escada do mapa 3)", async () => {
   await new Promise((r) => setTimeout(r, 100));
   const port = server.address().port;
   const ws = bufferMessages(new WebSocket(`ws://localhost:${port}`));
@@ -86,17 +86,39 @@ test("servidor: xamã empilha caixas — a 2ª no mesmo lugar sobe 1,0 (escada d
 
   ws.send(JSON.stringify({ type: "place", item: "caixa", x: 1, z: 1 }));
   const first = await waitFor(ws, (d) => d.type === "objectPlaced");
+  assert.equal(first.object.bottom, 0);
   assert.equal(first.object.top, 1.0);
 
   await new Promise((r) => setTimeout(r, 1100)); // espera o intervalo entre itens (1 s)
   ws.send(JSON.stringify({ type: "place", item: "caixa", x: 1.1, z: 1 }));
   const second = await waitFor(ws, (d) => d.type === "objectPlaced" && d.object.id !== first.object.id);
+  assert.equal(second.object.bottom, 1.0, "a 2ª caixa apoia em cima da 1ª");
   assert.equal(second.object.top, 2.0, "a 2ª caixa empilha em cima da 1ª");
 
   await new Promise((r) => setTimeout(r, 1100));
   ws.send(JSON.stringify({ type: "place", item: "caixa", x: 5, z: 5 }));
   const third = await waitFor(ws, (d) => d.type === "objectPlaced" && d.object.id !== second.object.id);
+  assert.equal(third.object.bottom, 0);
   assert.equal(third.object.top, 1.0, "caixa longe das outras começa no chão");
+
+  // tábua sobre a caixa (1,0): bottom 1,0, top 1,2 — e caixa sobre tábua
+  await new Promise((r) => setTimeout(r, 1100));
+  ws.send(JSON.stringify({ type: "place", item: "tabua", x: 1, z: 1 }));
+  const plank = await waitFor(ws, (d) => d.type === "objectPlaced" && d.object.id !== third.object.id);
+  assert.equal(plank.object.bottom, 2.0, "a tábua apoia em cima da pilha de 2 caixas");
+  assert.equal(plank.object.top, 2.2, "tábua tem 0,2 de altura");
+
+  await new Promise((r) => setTimeout(r, 1100));
+  ws.send(JSON.stringify({ type: "place", item: "tabua", x: -5, z: -5 }));
+  const plankGround = await waitFor(ws, (d) => d.type === "objectPlaced" && d.object.id !== plank.object.id);
+  assert.equal(plankGround.object.bottom, 0);
+  assert.equal(plankGround.object.top, 0.2, "tábua no chão: topo 0,2");
+
+  await new Promise((r) => setTimeout(r, 1100));
+  ws.send(JSON.stringify({ type: "place", item: "caixa", x: -5, z: -5 }));
+  const boxOnPlank = await waitFor(ws, (d) => d.type === "objectPlaced" && d.object.id !== plankGround.object.id);
+  assert.equal(boxOnPlank.object.bottom, 0.2, "a caixa apoia em cima da tábua");
+  assert.equal(boxOnPlank.object.top, 1.2, "caixa sobre tábua: topo 1,2");
 
   ws.close();
   if (game.timer) clearInterval(game.timer);
@@ -122,7 +144,7 @@ test("servidor: entra como convidado, joga, compra e vira de mapa", async () => 
   ws.send(JSON.stringify({ type: "join", nickname: "Ana", appearance: { fur: "branco", hair: "nenhum", eyes: "castanho", ears: "compridas", hat: "nenhum", clothes: "nenhuma", wings: "nenhuma" } }));
   const joined = await waitFor(ws, (d) => d.type === "joined");
   assert.equal(joined.nickname, "Ana");
-  assert.equal(joined.totalMaps, 5);
+  assert.equal(joined.totalMaps, 4);
 
   const mapStart = await waitFor(ws, (d) => d.type === "mapStart");
   assert.equal(mapStart.mapIndex, 0);

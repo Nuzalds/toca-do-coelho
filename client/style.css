@@ -157,8 +157,18 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
 @media (max-width: 600px) {
   /* HUD quebra em 2 linhas no celular em vez de cortar o botão da loja */
   #hud { flex-wrap: wrap; gap: 6px 10px; font-size: 13px; padding: 6px 10px; }
-  /* Menu do xamã: canto direito, abaixo do HUD (que é mais alto no celular) */
-  #shamanMenu { top: 76px; right: 8px; width: 200px; font-size: 13px; }
-  /* Aviso de início de mapa: embaixo, no meio — em cima ele tapava o menu */
-  #banner { top: auto; bottom: 190px; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; font-size: 13px; padding: 8px 12px; }
+  /* TROCA (v6): o PULAR vai para perto do D-pad (esquerda) e fica um
+     pouco menor; o menu do xamã vai para embaixo à direita, onde estava
+     o PULAR. No computador nada muda (as regras base continuam). */
+  #touchControls { justify-content: flex-start; gap: 18px; }
+  #touchJump { width: 72px; height: 72px; font-size: 15px; }
+  #shamanMenu { top: auto; bottom: 200px; right: 10px; width: 200px; font-size: 13px; }
+  /* Botões do menu um pouco maiores no celular, para acertar com o dedo */
+  #shamanMenu .shamanBody button { padding: 8px 10px; }
+  /* Aviso de início de mapa e aviso do xamã: no TOPO, abaixo do HUD —
+     embaixo eles tapavam o menu do xamã, o D-pad e o PULAR. O topo é
+     área livre (só o cenário do jogo): a dica fica logo abaixo do HUD
+     e o aviso logo abaixo da dica, um nunca cobre o outro. */
+  #banner { top: 60px; bottom: auto; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; font-size: 13px; padding: 8px 12px; }
+  #toast { top: 170px; bottom: auto; max-width: 92vw; text-align: center; }
 }

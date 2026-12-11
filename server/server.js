@@ -9,7 +9,11 @@
 //
 // Regras:
 // - Sala: no máximo 10 jogadores.
-// - 5 mapas. Cenoura = 1 ponto. Só o PRIMEIRO a entrar na toca ganha +2.
+// - 4 mapas. Cenoura = 1 ponto. Só o PRIMEIRO a entrar na toca ganha +2.
+// - Cenouras FIXAS (1 no mapa 1, 2 no 2, 3 no 3, 4 no 4), em lugar
+//   difícil; coleta POR JOGADOR — cada um pega a sua, a mesma cenoura
+//   vale para os outros também. Para entrar na toca é preciso ter pegado
+//   pelo menos 1 cenoura no mapa (uma só vez por mapa).
 // - Quem entra depois conta na ordem de chegada (2º, 3º... até 10º).
 // - O mapa termina no tempo (60 s) ou 15 s depois do primeiro entrar na toca.
 // - Xamã: o campeão do mapa anterior vira o xamã do próximo; no mapa 1,
@@ -28,8 +32,15 @@ const { MAPS, MAP_DURATION_SECONDS, INTERMISSION_SECONDS, MAX_PLAYERS } = requir
 // de navegador (o renderizador de software é ~15x mais lento que um celular
 // de verdade) — o jogo de verdade sempre usa 60 s.
 const MAP_DURATION = Math.max(10, parseInt(process.env.TOCA_MAP_DURATION || "", 10) || MAP_DURATION_SECONDS);
+// TOCA_OBJECT_LIFETIME_SECONDS: só para os testes de navegador — o tempo
+// de vida das peças do xamã em segundos (o jogo de verdade usa 30 s,
+// balão 20 s). Sem a variável, vale o limite normal. Existe pelo mesmo
+// motivo do TOCA_MAP_DURATION: no renderizador de software tudo demora
+// muito mais que 30 s e as peças sumiriam no meio do teste.
+const OBJECT_LIFETIME_OVERRIDE = parseInt(process.env.TOCA_OBJECT_LIFETIME_SECONDS || "", 10) || 0;
 const logic = require("./logic");
 const { SHAMAN_ITEMS, SHAMAN_LIMITS, CATALOG } = require("../shared/items");
+const shaman = require("./shaman"); // empilhar/apoiar as peças do xamã (v6)
 const { createStore, blankAccount } = require("./db");
 const auth = require("./auth");
 
@@ -85,7 +96,7 @@ const game = {
   shaman: null,
   players: new Map(), // ws -> player
   carrots: [], // {id, x, z, y, taken}
-  objects: [], // {id, item, x, z, top, expiresAt}
+  objects: [], // {id, item, x, z, bottom, top, expiresAt} — bottom/top: vão vertical da peça
   nextObjectId: 1,
   nextCarrotId: 1,
   timer: null,
@@ -119,21 +130,6 @@ function spawnCarrots() {
   }));
 }
 
-function respawnCarrot(id) {
-  // A cenoura volta depois de 5 s num ponto livre do mapa.
-  setTimeout(() => {
-    if (game.phase !== "playing") return;
-    const spots = map().carrots;
-    const busy = new Set(game.carrots.filter((c) => !c.taken).map((c) => `${c.x},${c.z}`));
-    const free = spots.filter((s) => !busy.has(`${s.x},${s.z}`));
-    if (!free.length) return;
-    const spot = free[Math.floor(Math.random() * free.length)];
-    const carrot = game.carrots.find((c) => c.id === id);
-    if (carrot) { carrot.x = spot.x; carrot.z = spot.z; carrot.y = spot.y; carrot.taken = false; }
-    broadcast({ type: "carrots", carrots: game.carrots });
-  }, 5000);
-}
-
 function startMap(index) {
   // Se todo mundo saiu antes do mapa começar, volta para o lobby em vez
   // de travar a sala num mapa sem jogadores e sem temporizador.
@@ -147,6 +143,8 @@ function startMap(index) {
   for (const p of game.players.values()) {
     p.mapScore = 0;
     p.hasCarrot = false;
+    p.takenCarrots = new Set(); // cenouras pegas neste mapa (coleta por jogador)
+    p.enteredHole = false;
     p.x = map().spawn.x; p.z = map().spawn.z; p.y = 0;
   }
   // Xamã: o campeão do mapa anterior vira o xamã do próximo; no 1º mapa
@@ -195,11 +193,15 @@ function tick() {
     game.timeLeft -= 1;
     if (game.timeLeft <= 0) { endMap(); return; }
   }
-  // Remove objetos do xamã vencidos.
+  // Remove objetos do xamã vencidos. Se uma peça de baixo sumiu, as de
+  // cima DESCEM até o apoio que sobrou (não ficam flutuando no ar).
   const now = Date.now();
   const before = game.objects.length;
   game.objects = game.objects.filter((o) => o.expiresAt > now);
-  if (game.objects.length !== before) broadcast({ type: "objects", objects: game.objects });
+  const dropped = game.objects.length !== before
+    ? shaman.recomputeTops(game.objects, map().platforms)
+    : false;
+  if (game.objects.length !== before || dropped) broadcast({ type: "objects", objects: game.objects });
 }
 
 function snapshot() {
@@ -399,21 +401,27 @@ wss.on("connection", (ws) => {
     }
 
     if (data.type === "pickup") {
-      const carrot = game.carrots.find((c) => c.id === data.carrotId && !c.taken);
-      if (!carrot || game.phase !== "playing" || player.hasCarrot) return;
+      const carrot = game.carrots.find((c) => c.id === data.carrotId);
+      if (!carrot || game.phase !== "playing") return;
+      // Coleta POR JOGADOR (v6+cenouras): a cenoura é FIXA e cada um pega
+      // a sua — quem já pegou esta não pega de novo, mas os outros ainda
+      // podem pegar a mesma. A cenoura NÃO some do mapa nem reaparece em
+      // outro lugar: ela só some para quem já pegou.
+      if (!logic.canPickCarrot(player, carrot.id)) return;
       const d = Math.hypot(player.x - carrot.x, (player.y || 0) - carrot.y, player.z - carrot.z);
       if (d > 2) return;
-      carrot.taken = true;
-      logic.awardCarrot(player);
+      logic.awardCarrot(player, carrot.id);
       saveAccount(player); // conta: a cenoura ganha já fica guardada
       broadcast({ type: "carrotTaken", carrotId: carrot.id, by: player.nickname, score: player.score, carrots: player.carrots });
-      respawnCarrot(carrot.id);
       return;
     }
 
     if (data.type === "hole") {
       const hole = map().hole;
-      if (game.phase !== "playing" || !player.hasCarrot) return;
+      // Para entrar na toca é preciso ter pegado pelo menos 1 cenoura
+      // neste mapa (as cenouras vêm antes da toca) e ainda não ter
+      // entrado neste mapa — cada um conta uma só vez.
+      if (game.phase !== "playing" || !logic.canEnterHole(player)) return;
       const d = Math.hypot(player.x - hole.x, (player.y || 0) - hole.y, player.z - hole.z);
       if (d > 2) return;
       const position = logic.awardHoleEntry(player, game.arrivals);
@@ -469,18 +477,26 @@ wss.on("connection", (ws) => {
       if (!item) return;
       const x = Math.max(-9.5, Math.min(9.5, Number(data.x) || 0));
       const z = Math.max(-9.5, Math.min(9.5, Number(data.z) || 0));
-      const tops = { tabua: 0.2, caixa: 1.0, balao: 2.2, trampolim: 0.3 };
-      let top = tops[data.item];
-      if (data.item === "caixa") {
-        // Empilhar: uma caixa colocada em cima de outra caixa sobe 1,0 —
-        // é assim que o xamã constrói a escada até a toca do mapa 4
-        // (2 caixas = 2,0 + pulo 1,45 = 3,45, alcança o platô de 3,3).
-        const stacked = game.objects.filter((o) => o.item === "caixa" && Math.hypot(o.x - x, o.z - z) < 0.8);
-        if (stacked.length) top = Math.max(...stacked.map((o) => o.top)) + 1.0;
+      // Peças de construção (tábua e caixa): uma fica apoiada sobre a
+      // outra — caixa em cima de tábua, tábua em cima de caixa, caixa em
+      // cima de caixa. É assim que o xamã constrói a escada até a toca
+      // do mapa 3 (2 caixas = 2,0 + pulo 1,45 = 3,45, alcança o platô
+      // de 3,2). O apoio pode ser outra peça ou uma plataforma do mapa.
+      let bottom = 0;
+      let top;
+      if (data.item === "tabua" || data.item === "caixa") {
+        const placed = shaman.placeOn(game.objects, map().platforms, data.item, x, z);
+        bottom = placed.bottom;
+        top = placed.top;
+      } else {
+        // Balão (flutua, topo 2,2) e trampolim (no chão, topo 0,3):
+        // comportamento atual, sem empilhar.
+        top = data.item === "balao" ? 2.2 : 0.3;
       }
-      const lifetime = data.item === "balao" ? SHAMAN_LIMITS.balloonLifetimeSeconds : SHAMAN_LIMITS.objectLifetimeSeconds;
+      const lifetime = OBJECT_LIFETIME_OVERRIDE > 0 ? OBJECT_LIFETIME_OVERRIDE
+        : data.item === "balao" ? SHAMAN_LIMITS.balloonLifetimeSeconds : SHAMAN_LIMITS.objectLifetimeSeconds;
       player._lastPlace = now;
-      const obj = { id: game.nextObjectId++, item: data.item, x, z, top, expiresAt: now + lifetime * 1000 };
+      const obj = { id: game.nextObjectId++, item: data.item, x, z, bottom, top, expiresAt: now + lifetime * 1000 };
       game.objects.push(obj);
       broadcast({ type: "objectPlaced", object: obj });
       return;

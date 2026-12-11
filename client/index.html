@@ -14,7 +14,7 @@
 <!-- Tela inicial: conta (ou convidado) + personalização do coelho -->
 <div id="startScreen">
   <h1>🐰 Toca do Coelho</h1>
-  <p class="subtitle">Pegue cenouras, entre na toca e vença os 5 mapas!</p>
+  <p class="subtitle">Pegue cenouras, entre na toca e vença os 4 mapas!</p>
   <div id="authBox">
     <label>Seu apelido:
       <input type="text" id="nick" maxlength="16" placeholder="Ex.: Coelhinha" value="" autocomplete="username">
@@ -43,17 +43,19 @@
       <li><b>Cenoura:</b> vale 1 ponto. <b>Primeiro a entrar na toca:</b> +2 pontos de bônus</li>
       <li><b>Xamã:</b> o campeão do mapa anterior vira o xamã — teclas <b>1-4</b> escolhem tábua, caixa, balão ou trampolim; <b>clique no chão</b> para colocar e ajudar os outros coelhos</li>
       <li><b>📱 No celular:</b> use os botões na tela — setas para andar, <b>PULAR</b> para pular (segure para voar com asas) e <b>toque no chão</b> para o xamã colocar o item</li>
-      <li><b>Mapa 4:</b> a toca fica lá em cima — só entra com a ajuda do xamã</li>
+      <li><b>Mapa 3:</b> a toca fica lá em cima — só entra com a ajuda do xamã</li>
     </ul>
   </details>
+  <p class="hint" style="text-align:center;">🎵 Música: Monkeys Spinning Monkeys — Kevin MacLeod (incompetech.com) — CC BY 3.0</p>
 </div>
 
 <!-- HUD do jogo -->
 <div id="hud" style="display:none;">
-  <span id="hudMap">Mapa 1/5</span>
+  <span id="hudMap">Mapa 1/4</span>
   <span id="hudTime">60s</span>
   <span id="hudPoints">0 pts</span>
   <span id="hudCarrots">0 cenouras</span>
+  <button id="btnMusic" title="Desligar a música">🔊</button>
   <button id="btnShop">🛍️ Loja</button>
   <button id="btnRestart" style="display:none;">🔄 Jogar de novo</button>
 </div>

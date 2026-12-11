@@ -4,7 +4,7 @@
 // - Só o PRIMEIRO a entrar na toca ganha 2 pontos de bônus.
 // - Quem entrar depois também conta na ordem de chegada (2º, 3º... até 10º),
 //   mas não ganha os 2 pontos.
-// - Vence quem tiver mais pontos no final dos 5 mapas.
+// - Vence quem tiver mais pontos no final dos 4 mapas.
 // - Placar: pontos de cada jogador + média de pontos por mapa.
 // - Xamã: o campeão do mapa anterior vira o xamã do próximo mapa.
 //   No mapa 1 (sem campeão anterior), o xamã é o primeiro jogador que entrou.
@@ -24,22 +24,44 @@ function createPlayer(nickname) {
     owned: { fur: ["branco", "marrom"], hair: ["nenhum"], eyes: ["castanho"], ears: ["compridas"], hat: ["nenhum"], clothes: ["nenhuma"], wings: ["nenhuma"] },
     appearance: { ...DEFAULT_APPEARANCE },
     isShaman: false,
-    hasCarrot: false,
+    hasCarrot: false, // visual: mostra a cenoura nas costas do coelho
+    takenCarrots: new Set(), // cenouras PEGAS neste mapa (coleta por jogador)
+    enteredHole: false, // já entrou na toca neste mapa (conta uma só vez)
     x: 0, z: 0, y: 0,
   };
 }
 
-// Pegar uma cenoura: +1 ponto (e +1 cenoura na moeda).
-function awardCarrot(player) {
+// Pode pegar esta cenoura? Coleta POR JOGADOR (v6+cenouras): cada um pega
+// a sua — quem já pegou esta não pega de novo, mas os outros ainda podem
+// pegar a mesma. Não há limite de quantas carregar: as cenouras vêm
+// antes da toca, e o coelho busca todas as do mapa antes de entrar nela.
+function canPickCarrot(player, carrotId) {
+  return !player.takenCarrots.has(carrotId);
+}
+
+// Pegar uma cenoura: +1 ponto (e +1 cenoura na moeda). Devolve false se
+// o jogador já tinha pegado esta (não pontua duas vezes a mesma).
+// Sem carrotId (testes antigos), só pontua.
+function awardCarrot(player, carrotId) {
+  if (carrotId !== undefined) {
+    if (player.takenCarrots.has(carrotId)) return false;
+    player.takenCarrots.add(carrotId);
+  }
   player.score += 1;
   player.carrots += 1;
   player.mapScore += 1;
   player.hasCarrot = true;
-  return player.score;
+  return true;
 }
 
-// Entrar na toca carregando cenoura. Retorna a posição de chegada (1, 2, 3...).
-// Só o 1º ganha +2 de bônus.
+// Pode entrar na toca? Precisa ter pegado pelo menos 1 cenoura neste
+// mapa (as cenouras vêm antes da toca) e ainda não ter entrado nele.
+function canEnterHole(player) {
+  return player.takenCarrots.size >= 1 && !player.enteredHole;
+}
+
+// Entrar na toca. Retorna a posição de chegada (1, 2, 3...).
+// Só o 1º ganha +2 de bônus. Conta uma só vez por mapa.
 function awardHoleEntry(player, arrivalsSoFar) {
   const position = arrivalsSoFar + 1;
   player.arrivals.push(position);
@@ -49,6 +71,7 @@ function awardHoleEntry(player, arrivalsSoFar) {
     player.mapScore += 2;
   }
   player.hasCarrot = false;
+  player.enteredHole = true;
   return position;
 }
 
@@ -140,5 +163,5 @@ function totalMaps() {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { createPlayer, awardCarrot, awardHoleEntry, mapWinner, chooseShaman, ranking, averagePoints, scoreboard, buyItem, equipItem, roomIsFull, totalMaps };
+  module.exports = { createPlayer, canPickCarrot, awardCarrot, canEnterHole, awardHoleEntry, mapWinner, chooseShaman, ranking, averagePoints, scoreboard, buyItem, equipItem, roomIsFull, totalMaps };
 }

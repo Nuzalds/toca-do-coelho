@@ -1,5 +1,5 @@
 // Toca do Coelho — monta o mapa 3D a partir dos dados reais de server/maps.js.
-// O chão tem textura desenhada por tema (grama, rocha, lua, labirinto), com
+// O chão tem textura desenhada por tema (grama, rocha, labirinto), com
 // cerca, flores, árvores e nuvens — para o mapa ser fácil de entender.
 // A toca é uma entrada EM PÉ (monte de terra + porta em arco), virada para
 // onde os coelhos nascem. A câmera do jogo SEGUE o coelho (ver game.js).
@@ -198,22 +198,6 @@ function buildBackdrop(map) {
     }
     bird(200, 180, 12); bird(640, 220, 11); bird(900, 260, 10);
   } else if (map.id === 3) {
-    // Lua Leve: céu noturno com estrelas e lua grande
-    sky("#0a1030", "#1b2a4a");
-    stars(140);
-    const g = ctx.createRadialGradient(800, 130, 20, 800, 130, 190);
-    g.addColorStop(0, "rgba(220,230,255,0.35)"); g.addColorStop(1, "rgba(220,230,255,0)");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 512);
-    ctx.fillStyle = "#e8ecf5"; ctx.beginPath(); ctx.arc(800, 130, 78, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(180,190,215,0.8)";
-    for (const [x, y, r] of [[770, 105, 14], [825, 150, 10], [790, 165, 7], [835, 100, 6]]) {
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    }
-    mountain(150, 512, 360, 200, "#2a3a5a");
-    mountain(500, 512, 420, 260, "#1f2c47");
-    mountain(860, 512, 380, 210, "#2a3a5a");
-    pines(512, "#16233d", 26, 60, 130);
-  } else if (map.id === 4) {
     // Toca no Alto: penhasco, pinheiros e montanhas
     sky("#8ecae6", "#d6f0ff");
     ctx.fillStyle = "#fff8d6"; ctx.beginPath(); ctx.arc(880, 80, 42, 0, Math.PI * 2); ctx.fill();
@@ -231,7 +215,7 @@ function buildBackdrop(map) {
     ctx.closePath(); ctx.fill();
     pines(512, "#1b4332", 30, 70, 150);
     bird(420, 180, 12); bird(480, 210, 10);
-  } else {
+  } else if (map.id === 4) {
     // Labirinto Verde: floresta em camadas com raios de sol
     sky("#a8e0a0", "#e8f5d8");
     const g = ctx.createRadialGradient(512, 60, 20, 512, 60, 420);
@@ -298,17 +282,7 @@ function groundTexture(map) {
       ctx.fillStyle = colors[i % colors.length];
       ctx.beginPath(); ctx.arc(rnd() * S, rnd() * S, 2.5 + rnd() * 2, 0, Math.PI * 2); ctx.fill();
     }
-  } else if (map.id === 3) {
-    // Lua Leve: crateras cinzentas
-    for (let i = 0; i < 11; i++) {
-      const x = rnd() * S, y = rnd() * S, r = 8 + rnd() * 18;
-      ctx.fillStyle = "rgba(0,0,0,0.18)";
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.14)";
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, y, r, Math.PI * 0.9, Math.PI * 1.7); ctx.stroke();
-    }
-  } else if (map.id === 5) {
+  } else if (map.id === 4) {
     // Labirinto Verde: faixas de grama cortada
     for (let i = 0; i < 10; i++) {
       ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)";
@@ -319,7 +293,7 @@ function groundTexture(map) {
   // Caminho de terra do nascimento até as cenouras e a toca (só onde o
   // caminho não cruza lava nem buraco — para não enganar ninguém).
   // No mapa de espinhos não há caminho de terra: o caminho são as ilhas.
-  if (map.id !== 5 && !map.thorns) {
+  if (map.id !== 4 && !map.thorns) {
     const clear = (x1, z1, x2, z2) => {
       for (let d = 0; d <= 1.001; d += 0.05) {
         const x = x1 + (x2 - x1) * d, z = z1 + (z2 - z1) * d;
@@ -520,16 +494,14 @@ function buildMapGroup(map) {
     g.add(pit);
   }
 
-  // plataformas (caixas sólidas) — cor do tema: ilha de grama, rocha, lua, morro
+  // plataformas (caixas sólidas) — cor do tema: ilha de grama, rocha, morro
   const topGrass = new THREE.MeshStandardMaterial({ color: 0x7fb069 });
   const dirt = new THREE.MeshStandardMaterial({ map: dirtTexture() });
   const rockMat = new THREE.MeshStandardMaterial({ map: stoneTexture() });
-  const moonMat = new THREE.MeshStandardMaterial({ map: stoneTexture(), color: 0xbfc4cc });
   const hillTop = new THREE.MeshStandardMaterial({ color: 0x6a994e });
   function platformMats() {
     if (map.id === 2) return [dirt, dirt, topGrass, dirt, dirt, dirt];
-    if (map.id === 3) return moonMat;
-    if (map.id === 4) return [dirt, dirt, hillTop, dirt, dirt, dirt];
+    if (map.id === 3) return [dirt, dirt, hillTop, dirt, dirt, dirt];
     if (map.id === 1) return rockMat;
     return new THREE.MeshStandardMaterial({ color: 0xb08954 });
   }
@@ -552,9 +524,12 @@ function buildMapGroup(map) {
     g.add(edge);
   }
 
-  // paredes do labirinto (cerca-viva)
+  // paredes do labirinto (cerca-viva, 2 de altura — o visual de sempre).
+  // A borda da arena (cerca: true) não desenha cerca-viva: a cerca de
+  // madeira ao redor do mapa já é o visual dela.
   const hedgeTex = hedgeTexture();
   for (const w of map.walls || []) {
+    if (w.cerca) continue;
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: hedgeTex, transparent: true });
     const wall = new THREE.Mesh(new THREE.BoxGeometry(w.w, 2, w.d), mat);
     wall.position.set(w.x + w.w / 2, 1, w.z + w.d / 2);
@@ -689,19 +664,6 @@ function buildMapGroup(map) {
       g.userData.clouds.push(cloud);
     }
   } else if (map.id === 3) {
-    // Lua Leve: pedras lunares claras e crateras a mais
-    scatter(8, (x, z) => {
-      const rock = new THREE.Mesh(new THREE.SphereGeometry(0.3 + rnd() * 0.3, 10, 8), new THREE.MeshStandardMaterial({ color: 0xb8bec8 }));
-      rock.scale.y = 0.6;
-      rock.position.set(x, 0.12, z);
-      return rock;
-    });
-    scatter(6, (x, z) => {
-      const crater = new THREE.Mesh(new THREE.CylinderGeometry(0.5 + rnd() * 0.4, 0.5 + rnd() * 0.4, 0.06, 16), new THREE.MeshStandardMaterial({ color: 0x6c757d }));
-      crater.position.set(x, 0.03, z);
-      return crater;
-    });
-  } else if (map.id === 4) {
     // Toca no Alto: árvores nos cantos + flores
     for (let i = 0; i < 3; i++) {
       const spot = freeSpotNearEdge();
@@ -709,7 +671,7 @@ function buildMapGroup(map) {
     }
     const flowerColors = [0xff8fa3, 0xffd23e, 0xffffff];
     scatter(20, (x, z) => flower(x, z, flowerColors[Math.floor(rnd() * flowerColors.length)]));
-  } else if (map.id === 5) {
+  } else if (map.id === 4) {
     // Labirinto Verde: arbustos redondos nos cantos
     scatter(10, (x, z) => {
       const bush = new THREE.Mesh(new THREE.SphereGeometry(0.45 + rnd() * 0.2, 10, 8), new THREE.MeshStandardMaterial({ color: 0x1b5e20 }));
@@ -828,12 +790,13 @@ function buildShamanObjectMesh(obj) {
     plank.receiveShadow = true;
     group.add(plank);
   } else if (obj.item === "caixa") {
-    // a caixa pode estar empilhada: a altura vem do servidor (obj.top)
+    // a caixa pode estar empilhada: o grupo fica na altura do apoio
+    // (obj.bottom) e a caixa (1,0 de altura) fica centrada em 0,5.
     const box = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshStandardMaterial({ map: woodTexture() })
     );
-    box.position.y = (obj.top || 1.0) - 0.5;
+    box.position.y = 0.5;
     box.castShadow = true;
     box.receiveShadow = true;
     group.add(box);
@@ -868,6 +831,8 @@ function buildShamanObjectMesh(obj) {
     pad.position.y = 0.3;
     group.add(pad);
   }
-  group.position.set(obj.x, 0, obj.z);
+  // o grupo fica na altura do apoio (obj.bottom): peça empilhada desenha
+  // em cima da peça de baixo; no chão, bottom é 0 (como antes).
+  group.position.set(obj.x, obj.bottom || 0, obj.z);
   return group;
 }

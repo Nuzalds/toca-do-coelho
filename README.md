@@ -1,6 +1,6 @@
 # 🐰 Toca do Coelho
 
-Jogo 3D multiplayer: coelhos pegam cenouras e entram na toca. 5 mapas, xamã que ajuda os outros, personalização do coelho com itens comprados com cenouras. Nada de dinheiro de verdade.
+Jogo 3D multiplayer: coelhos pegam cenouras e entram na toca. 4 mapas, xamã que ajuda os outros, personalização do coelho com itens comprados com cenouras. Nada de dinheiro de verdade.
 
 ## Rodar no computador
 
@@ -23,36 +23,45 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 | Clique no chão (xamã) | Colocar o item escolhido |
 
 - **Cenoura = 1 ponto** para quem pegou.
+- **Cenouras fixas, em lugar difícil, e cada jogador pega a sua:** cada mapa tem um número fixo de cenouras — mapa 1 = 1, mapa 2 = 2, mapa 3 = 3, mapa 4 = 4 — cada uma num ponto fixo de difícil acesso (em cima de pedra alta, do outro lado da lava, no fim de um corredor do labirinto, no platô). Nada de cenoura aleatória. Quando um coelho pega uma cenoura, ela só some para ele: os outros ainda podem pegar a MESMA cenoura, cada um ganha o seu ponto. Para entrar na toca é preciso ter pego pelo menos 1 cenoura naquele mapa.
 - **Primeiro a entrar na toca = +2 pontos de bônus.** Quem entra depois conta na ordem de chegada (2º, 3º... até 10º), mas sem o bônus.
-- **Vence quem tiver mais pontos no final dos 5 mapas.** O placar mostra pontos, média de pontos por mapa, chegadas e cenouras — com o líder em destaque.
+- **Vence quem tiver mais pontos no final dos 4 mapas.** O placar mostra pontos, média de pontos por mapa, chegadas e cenouras — com o líder em destaque.
 - **Sala: no máximo 10 jogadores.**
 
-## Os 5 mapas
+## Os 4 mapas
 
 A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
+
+## Novidades da v6 — só 4 mapas, peças sólidas, layout do celular e música
+
+- **Só 4 mapas:** a Lua Leve saiu (sem graça). Agora são: 1 Mar de Lava, 2 Ilhas no Céu (espinhos + um caminho só), 3 Toca no Alto e 4 Labirinto Verde. O placar mostra a média sobre 4 mapas.
+- **O coelho não é fantasma:** caixa, tábua, plataforma do mapa e trampolim são SÓLIDOS — o coelho não passa por dentro. Ele sobe em cima das peças (pulando) e o xamã empilha de verdade: caixa em cima de tábua, tábua em cima de caixa, caixa em cima de caixa — uma peça fica apoiada sobre a outra, formando escada. Se a peça de baixo sumir (tempo acabou), a de cima desce até o apoio que sobrou, sem ficar flutuando.
+- **Paredes SÓLIDAS, sem exceção:** o coelho não atravessa parede de jeito nenhum — nem andando, nem pulando, nem por degrau de caixa empilhada, nem voando. Vale para a cerca de madeira da borda da arena (o coelho não sai do mapa) e para as paredes do labirinto (o coelho anda pelos corredores, não corta caminho por dentro da parede) — inclusive nos cantos e junções, onde ele poderia "escorregar" para dentro. A única forma de passar por uma parede é contornar por onde o mapa permite (corredor, porta, volta). As pedras do mapa 1 continuam podendo ser puladas por cima (não são parede), e as plataformas continuam subíveis.
+- **Cenouras fixas e por jogador:** cada mapa tem 1, 2, 3 ou 4 cenouras fixas em lugares difíceis (mapa 1: 1 cenoura do outro lado da lava; mapa 2: 2 nas ilhas 4 e 5; mapa 3: 2 no chão e 1 na pedrinha do meio; mapa 4: 4, uma em cada canto do labirinto). Cada jogador pode pegar cada cenoura — a mesma cenoura vale para todos, e só some para quem já pegou. Para entrar na toca é preciso ter pego pelo menos 1 cenoura no mapa. Cenoura continua valendo 1 ponto e o primeiro na toca +2.
+- **No celular:** o menu do xamã foi para embaixo à direita (onde estava o PULAR) e o botão PULAR ficou menor e mais perto do D-pad. No computador nada muda.
+- **Música de fundo:** "Monkeys Spinning Monkeys", de Kevin MacLeod (incompetech.com, CC BY 3.0) — toca em loop depois de entrar no jogo, volume baixo/médio. O botão 🔊/🔇 no HUD liga e desliga o som (a escolha fica guardada). O crédito aparece na tela inicial e aqui embaixo. O MP3 não vai para o repositório (só aceita texto): o jogo carrega do endereço externo; se não carregar, o jogo segue normal, sem música e sem erro.
 
 ## Novidades da v5 — mapa 2 refeito: espinhos em tudo e um caminho só
 
 - **Espinhos em todo o mapa 2:** o chão inteiro é coberto de espinhos pontudos (verdes escuros, bem diferentes da lava laranja do mapa 1) — só o nascimento é seguro. **Encostar no espinho faz o mesmo que a lava: perde a cenoura que estiver carregando e volta ao início.**
-- **Só UM caminho para pular:** as plataformas formam uma única cadeia em zigue-zague do nascimento até a toca — 6 ilhas de 2,0 × 2,0, subindo 0,4 → 1,2 → 1,8 → 2,4 → 2,4 → 2,4. Não há rota alternativa nem atalho: nenhum pulo alcança uma ilha que não seja a próxima da cadeia (o vão entre as bordas é maior que o alcance de um pulo). As 3 cenouras ficam nas ilhas do caminho (2ª, 4ª e 5ª ilha) e a toca fica na última ilha.
+- **Só UM caminho para pular:** as plataformas formam uma única cadeia em zigue-zague do nascimento até a toca — 6 ilhas de 2,0 × 2,0, subindo 0,4 → 1,2 → 1,8 → 2,4 → 2,4 → 2,4. Não há rota alternativa nem atalho: nenhum pulo alcança uma ilha que não seja a próxima da cadeia (o vão entre as bordas é maior que o alcance de um pulo). As 2 cenouras ficam nas ilhas do caminho (4ª e 5ª ilha) e a toca fica na última ilha.
 - O xamã continua podendo ajudar (regra global), e dá para voar com asas — mas a rota de plataformas é uma só. Os outros 4 mapas não mudaram.
 
 ## Novidades da v4 — mapas mais difíceis e 3D mais realista
 
-- **Dificuldade progressiva:** o mapa 1 é o mais fácil e o 5 o mais difícil. Todos os mapas continuam possíveis de completar (cenouras + toca), com a ajuda do xamã onde a regra já exige.
-- **3D mais realista:** luz do sol e sombras (o coelho, as árvores e as pedras projetam sombra no chão), luz diferente em cada mapa (o Mar de Lava é quente e alaranjado, a Lua Leve é fria e escura), texturas de madeira, pedra e terra desenhadas no jogo, pedras com faces (não mais bolas lisas) e árvores com frutinhas.
-- **Plano de fundo ilustrado por mapa:** um cenário desenhado fixo atrás da área de jogo — céu com vulcões no Mar de Lava, nuvens e ilhas flutuantes nas Ilhas, céu noturno com lua grande na Lua Leve, penhasco com pinheiros na Toca no Alto e floresta no Labirinto. O fundo fica PARADO, só os coelhos se movem.
-- **Caixas do xamã empilham de verdade:** uma caixa colocada em cima de outra sobe 1,0 — é assim que se constrói a escada até a toca do mapa 4 (2 caixas + pulo = 3,45, alcança o platô de 3,3).
+- **Dificuldade progressiva:** o mapa 1 é o mais fácil e o 4 o mais difícil. Todos os mapas continuam possíveis de completar (cenouras + toca), com a ajuda do xamã onde a regra já exige.
+- **3D mais realista:** luz do sol e sombras (o coelho, as árvores e as pedras projetam sombra no chão), luz diferente em cada mapa (o Mar de Lava é quente e alaranjado), texturas de madeira, pedra e terra desenhadas no jogo, pedras com faces (não mais bolas lisas) e árvores com frutinhas.
+- **Plano de fundo ilustrado por mapa:** um cenário desenhado fixo atrás da área de jogo — céu com vulcões no Mar de Lava, nuvens e ilhas flutuantes nas Ilhas, penhasco com pinheiros na Toca no Alto e floresta no Labirinto. O fundo fica PARADO, só os coelhos se movem.
+- **Caixas do xamã empilham de verdade:** uma caixa colocada em cima de outra sobe 1,0 — é assim que se constrói a escada até a toca do mapa 3 (2 caixas + pulo = 3,45, alcança o platô de 3,2).
 
 | Mapa | Nome | Toca | Como passar |
 |---|---|---|---|
-| 1 | Mar de Lava | (-7, -7) no chão | Lago de lava bem mais largo (11) com 5 pedras pequenas em diagonal a 45° — pule de pedra em pedra (ou peça uma tábua ao xamã). Quem toca na lava se queima: perde a cenoura e volta ao início. |
-| 2 | Ilhas no Céu | (6,5, -7) no alto (alt. 2,4) | **v5: espinhos em tudo e um caminho só.** Chão todo de espinhos — encostar espeta: perde a cenoura e volta ao início (igual à lava). 6 ilhas de 2,0 em cadeia única subindo 0,4 → 1,2 → 1,8 → 2,4, com as cenouras no caminho e a toca na última ilha. Sem atalho: só a próxima ilha da cadeia é alcançável num pulo. |
-| 3 | Lua Leve | (-8, 0) no chão | Gravidade leve: pulos gigantes. Agora com 7 crateras e menos área segura. Dá para fazer sozinho, sem xamã. |
-| 4 | Toca no Alto | (0, -7,5) no alto (alt. 3,3) | Platô mais alto e mais estreito. A toca só é alcançável com a ajuda do xamã: 2 caixas empilhadas + pulo, ou balão + pulo. Pulo e asas não alcançam. |
-| 5 | Labirinto Verde | (-8, 8) no chão | Labirinto maior, com mais paredes, 4 becos sem saída e caminho bem mais longo (60 unidades do início até a toca, passando pelas 2 cenouras). |
+| 1 | Mar de Lava | (-7, -7) no chão | Lago de lava bem mais largo (11) com 5 pedras pequenas em diagonal a 45° — pule de pedra em pedra (ou peça uma tábua ao xamã). Quem toca na lava se queima: perde a cenourinha das costas e volta ao início (as cenouras já pegas continuam valendo). A única cenoura fica do outro lado da lava (7, -6). |
+| 2 | Ilhas no Céu | (6,5, -7) no alto (alt. 2,4) | **v5: espinhos em tudo e um caminho só.** Chão todo de espinhos — encostar espeta: perde a cenourinha das costas e volta ao início (igual à lava; as cenouras já pegas continuam valendo). 6 ilhas de 2,0 em cadeia única subindo 0,4 → 1,2 → 1,8 → 2,4, com as 2 cenouras no caminho (4ª e 5ª ilha) e a toca na última ilha. Sem atalho: só a próxima ilha da cadeia é alcançável num pulo. |
+| 3 | Toca no Alto | (0, -7,5) no alto (alt. 3,2) | Platô mais alto e mais estreito. A toca só é alcançável com a ajuda do xamã: 2 caixas empilhadas + pulo, ou balão + pulo. Pulo e asas não alcançam. As 3 cenouras: 2 no chão (lados oeste e leste) e 1 na pedrinha do meio. |
+| 4 | Labirinto Verde | (-8, 8) no chão | Labirinto maior, com mais paredes, 4 becos sem saída e caminho bem mais longo (60 unidades do início até a toca, passando pelas 4 cenouras — uma em cada canto). As paredes são sólidas: o coelho anda pelos corredores, não corta caminho por dentro da parede. |
 
-Prévias dos mapas (vistas de cima, desenhadas a partir dos dados reais do jogo): `previews/mapa-1-mar-de-lava.png` … `previews/mapa-5-labirinto-verde.png`. Para gerar de novo: `node -e "require('fs').writeFileSync('scripts/maps.json', JSON.stringify(require('./server/maps.js').MAPS))" && python3 scripts/render-maps.py`.
+Prévias dos mapas (vistas de cima, desenhadas a partir dos dados reais do jogo): `previews/mapa-1-mar-de-lava.png` … `previews/mapa-4-labirinto-verde.png`. Para gerar de novo: `node -e "require('fs').writeFileSync('scripts/maps.json', JSON.stringify(require('./server/maps.js').MAPS))" && python3 scripts/render-maps.py`.
 
 ## Xamã
 
@@ -96,7 +105,7 @@ Comprar gasta cenouras, mas **não diminui os pontos do ranking**. Os itens comp
 ## Testes
 
 ```bash
-npm test   # 29 testes: regras, mapas, física, cadastro e integração com o servidor
+npm test   # testes: regras, mapas, física, peças do xamã, cadastro e integração com o servidor
 ```
 
 O teste de navegador de verdade está em `teste-jogo/play-v3.js` (27 checks: câmera seguindo o coelho nos 4 cantos, pulo na pedra, loja com Provar/Comprar/Sair, xamã maior de chapéu, parede que some quando esconde o coelho, celular 390×844, zero erros de console). Os testes anteriores estão em `teste-jogo/play-verify-cadastro.js` (cadastro) e `play2.js` (partida completa).
@@ -106,6 +115,10 @@ O teste de navegador de verdade está em `teste-jogo/play-v3.js` (27 checks: câ
 - Repositório: https://github.com/nuzalds/toca-do-coelho (branch main).
 - Serviço no Render (Free, Oregon): https://toca-do-coelho-3cry.onrender.com — com `MONGODB_URI` nas variáveis de ambiente (Atlas Cluster0, usuário `toca-do-coelho`, rede 0.0.0.0/0 liberada).
 - **Depois de mudar o código, é preciso subir de novo para o GitHub e o Render atualizar o deploy** (o Render pode demorar ~1 min para acordar, porque o plano gratuito dorme sem uso).
+
+## Música
+
+Música de fundo: **Monkeys Spinning Monkeys — Kevin MacLeod (incompetech.com) — CC BY 3.0**.
 
 ## Futuro (não implementado)
 
