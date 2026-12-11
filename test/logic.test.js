@@ -160,28 +160,123 @@ function jumpCanLand(gap, rise, depth, gravity) {
     vy -= gravity * dt;
     y += vy * dt;
     if (vy < 0 && prevY >= rise - 0.15 && y <= rise) return x >= gap && x <= gap + depth;
-    if (y < rise - 0.5) return false;
+    // só vale desistir CAINDO: no começo do pulo (subindo) o y ainda
+    // está abaixo do alvo — com subida 0,8 a v5 caía aqui no quadro 0.
+    if (vy < 0 && y < rise - 0.5) return false;
   }
   return false;
 }
 
-test("mapa 2: a cadeia de plataformas subindo é pulável (simulador a 60 fps)", () => {
+// Vão entre as bordas de duas plataformas quadradas, na direção do pulo
+// (reto: metade da largura de cada uma; diagonal 45°: metade da diagonal).
+function edgeGap(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const adx = Math.abs(dx), adz = Math.abs(dz);
+  if (adx < 0.01) return adz - (a.d / 2 + b.d / 2);
+  if (adz < 0.01) return adx - (a.w / 2 + b.w / 2);
+  return Math.hypot(dx, dz) - (Math.hypot(a.w, a.d) / 2 + Math.hypot(b.w, b.d) / 2);
+}
+// O pulo entre a e b é numa das 8 direções que o jogador consegue segurar?
+function jumpDirectionOk(a, b) {
+  const adx = Math.abs(b.x - a.x), adz = Math.abs(b.z - a.z);
+  return Math.abs(adx - adz) < 0.01 || adx < 0.01 || adz < 0.01;
+}
+// Alcance máximo de um pulo: velocidade 5 por 2*8/22 s no ar.
+const JUMP_RANGE = 5 * (2 * JUMP_VELOCITY / 22);
+
+test("mapa 2 (v5): espinhos em tudo e UM CAMINHO SÓ de ilha em ilha", () => {
   const m2 = MAPS[1];
-  const plats = [...m2.platforms].sort((a, b) => b.z - a.z);
-  assert.ok(plats.length >= 5, "v4: cadeia com 5 plataformas");
-  let prev = { x: 0, z: 8, top: 0, w: 0 };
-  for (const p of plats) {
-    assert.ok(p.w <= 2.4 && p.d <= 2.4, "plataformas menores na v4");
-    const gap = prev.w === 0 ? 0 : Math.max(0, Math.hypot(p.x - prev.x, p.z - prev.z) - (prev.w / 2 + p.w / 2));
+  assert.equal(m2.name, "Ilhas no Céu");
+  // espinhos no chão todo, menos o nascimento
+  assert.ok(m2.thorns, "mapa 2 tem espinhos");
+  assert.equal(P.inThorns(m2, 0, 0, 0), true, "o chão do mapa 2 espeta");
+  assert.equal(P.inThorns(m2, 5, -5, 0), true, "longe do caminho também espeta");
+  assert.equal(P.inThorns(m2, 0, 8, 0), false, "o nascimento é seguro");
+  assert.equal(P.inThorns(m2, 0, 0, 0.6), false, "pulando por cima não espeta");
+  // parado na 1ª ilha (y = 0,4 < 0,5) o espinho "alcança", mas a regra
+  // completa protege: inThorns && !abovePlatform
+  assert.equal(P.inThorns(m2, -3, 5, 0.4) && !P.abovePlatform(m2.platforms, -3, 5, 0.4), false, "parado na 1ª ilha não espeta");
+  for (const m of MAPS) {
+    if (m.id !== 2) assert.equal(P.inThorns(m, 0, 0, 0), false, `mapa ${m.id} não tem espinho`);
+  }
+  assert.deepEqual(m2.pits, [], "v5: sem buracos — o perigo é o espinho");
+  // as cenouras ficam nas ilhas (na altura do topo + 0,35), nunca no espinho
+  for (const c of m2.carrots) {
+    assert.equal(P.inThorns(m2, c.x, c.z, c.y), false, `cenoura (${c.x},${c.z}) no espinho`);
+  }
+  // cadeia única, na ordem do arquivo: do nascimento até a toca
+  const plats = m2.platforms;
+  assert.equal(plats.length, 6, "v5: cadeia com 6 ilhas");
+  for (const p of plats) assert.ok(p.w === 2 && p.d === 2, "ilhas 2,0 x 2,0 na v5");
+  // a toca fica na última ilha
+  const last = plats[plats.length - 1];
+  assert.equal(m2.hole.x, last.x);
+  assert.equal(m2.hole.z, last.z);
+  assert.equal(m2.hole.y, last.top);
+  // o nascimento só alcança a 1ª ilha: vão do retângulo seguro até a
+  // borda da ilha (a 2ª ilha fica a mais de 2,5 — fora do alcance do pulo)
+  const pad = m2.thorns.safe[0];
+  const padGap = (p) => {
+    const cx = Math.max(pad.x, Math.min(p.x, pad.x + pad.w));
+    const cz = Math.max(pad.z, Math.min(p.z, pad.z + pad.d));
+    return Math.max(0, Math.hypot(p.x - cx, p.z - cz) - Math.hypot(p.w, p.d) / 2);
+  };
+  assert.ok(padGap(plats[0]) <= 1, `nascimento longe demais da 1ª ilha (vão ${padGap(plats[0]).toFixed(2)})`);
+  for (let i = 1; i < plats.length; i++) {
+    assert.ok(padGap(plats[i]) > 2.5, `nascimento alcança a ilha ${i + 1} direto (vão ${padGap(plats[i]).toFixed(2)})`);
+  }
+  // cada passo da cadeia é pulável (simulador a 60 fps) e numa das 8 direções
+  assert.ok(jumpCanLand(padGap(plats[0]), plats[0].top, Math.min(plats[0].w, plats[0].d), m2.gravity),
+    `não dá para pular do nascimento para a 1ª ilha (vão ${padGap(plats[0]).toFixed(2)})`);
+  for (let i = 1; i < plats.length; i++) {
+    const prev = plats[i - 1], p = plats[i];
+    assert.ok(jumpDirectionOk(prev, p), `ilha (${p.x},${p.z}) fora das 8 direções`);
+    const gap = edgeGap(prev, p);
     const rise = p.top - prev.top;
     assert.ok(jumpCanLand(gap, rise, Math.min(p.w, p.d), m2.gravity),
-      `não dá para pular de (${prev.x},${prev.z},topo ${prev.top}) para (${p.x},${p.z},topo ${p.top}) — vão ${gap.toFixed(2)}, subida ${rise}`);
-    prev = p;
+      `não dá para pular para (${p.x},${p.z}) — vão ${gap.toFixed(2)}, subida ${rise}`);
   }
-  // a toca fica na última plataforma
-  assert.equal(m2.hole.x, plats[plats.length - 1].x);
-  assert.equal(m2.hole.z, plats[plats.length - 1].z);
-  assert.equal(m2.hole.y, plats[plats.length - 1].top);
+  // rota ÚNICA: nenhum par de ilhas que não seja vizinho na cadeia pode
+  // ser pulado — o vão entre as bordas é maior que o alcance de um pulo
+  // (3,64), então nem desviando no ar dá para chegar lá.
+  for (let i = 0; i < plats.length; i++) {
+    for (let j = i + 2; j < plats.length; j++) {
+      const gap = edgeGap(plats[i], plats[j]);
+      assert.ok(gap > JUMP_RANGE,
+        `atalho entre a ilha ${i + 1} e a ${j + 1}: vão ${gap.toFixed(2)} cabe num pulo`);
+    }
+  }
+});
+
+test("espinho: pular da ilha por cima do espinho não espeta; cair nele espeta", () => {
+  const m2 = MAPS[1];
+  const plats = m2.platforms;
+  // a punição do espinho é a mesma da lava: pisar nele a y < 0,5 e fora
+  // de plataforma. Parado sobre a ilha, ou voando por cima, não espeta.
+  const espeta = (x, z, y) => P.inThorns(m2, x, z, y) && !P.abovePlatform(plats, x, z, y);
+  assert.equal(espeta(0, 0, 0), true, "no meio do espinho tem que espetar");
+  assert.equal(espeta(0, 8, 0), false, "no nascimento não espeta");
+  assert.equal(espeta(-3, 5, 0.4), false, "parado na 1ª ilha não espeta");
+  assert.equal(espeta(-3, 5, 1.2), false, "voando por cima da ilha não espeta");
+  assert.equal(espeta(0, 0, 0.6), false, "a 0,6 de altura o espinho não alcança");
+  // pulo do nascimento para a 1ª ilha, quadro a quadro a 60 fps: o coelho
+  // pula de dentro do nascimento (como o piloto e um jogador fazem — o
+  // pulo é apertado já na beirada) e nunca espeta no caminho.
+  let y = 0, vy = 8, x = -1.0, z = 7.0;
+  for (let i = 0; i < 45; i++) {
+    vy -= 22 / 60; y += vy / 60;
+    x -= (5 / Math.SQRT2) / 60; z -= (5 / Math.SQRT2) / 60;
+    assert.equal(espeta(x, z, y), false, `espetou no quadro ${i} do pulo (x=${x.toFixed(2)}, y=${y.toFixed(2)})`);
+    if (y <= 0.4 && i > 5) break;
+  }
+  // pulando da ilha 1 para a 2 (subida de 0,8) também não espeta
+  y = 0.4; vy = 8; x = -3; z = 5;
+  for (let i = 0; i < 45; i++) {
+    vy -= 22 / 60; y += vy / 60;
+    x -= (5 / Math.SQRT2) / 60; z -= (5 / Math.SQRT2) / 60;
+    assert.equal(espeta(x, z, y), false, `espetou no quadro ${i} do pulo 1→2 (y=${y.toFixed(2)})`);
+    if (y <= 1.2 && i > 5) break;
+  }
 });
 
 test("mapa 3: 7 crateras, sem tapar o nascimento, as cenouras nem a toca", () => {

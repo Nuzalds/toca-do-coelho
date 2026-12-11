@@ -59,13 +59,17 @@
 </div>
 
 <!-- Loja (compra com cenouras) — com provador: o coelho veste o item
-     na prévia antes de comprar -->
+     na prévia antes de comprar. A prévia fica FIXA no topo (#shopHead):
+     ao rolar a lista de itens, o coelho continua visível para provar
+     as peças — era o que sumia antes. -->
 <div id="shop" style="display:none;">
-  <h3>🛍️ Loja — tudo com cenouras, nada de dinheiro de verdade</h3>
-  <p>Suas cenouras: <b id="shopCarrots">0</b></p>
-  <canvas id="shopPreview" width="300" height="180" style="width:100%; border-radius:10px;"></canvas>
-  <p id="tryLabel">Provando: sua aparência atual</p>
-  <button id="btnClearTry" class="small">Tirar prova</button>
+  <div id="shopHead">
+    <h3>🛍️ Loja — tudo com cenouras, nada de dinheiro de verdade</h3>
+    <p>Suas cenouras: <b id="shopCarrots">0</b></p>
+    <canvas id="shopPreview" width="300" height="180" style="width:100%; border-radius:10px;"></canvas>
+    <p id="tryLabel">Provando: sua aparência atual</p>
+    <button id="btnClearTry" class="small">Tirar prova</button>
+  </div>
   <div id="shopItems"></div>
   <button id="btnCloseShop">Sair</button>
 </div>
@@ -218,6 +222,7 @@ function refreshShopPreview() {
 window.clearShopTry = function () {
   tryAppearance = null;
   document.getElementById("tryLabel").textContent = "Provando: sua aparência atual";
+  refreshShop(); // tira a marca verde da linha que estava sendo provada
   refreshShopPreview();
 };
 
@@ -226,6 +231,9 @@ function shopTry(cat, id) {
   const item = window.TOCA_ITEMS.findItem(cat, id);
   tryAppearance = { ...(tryAppearance || save.appearance), [cat]: id };
   document.getElementById("tryLabel").textContent = `Provando: ${item ? item.name : id} — é só uma prova, não gastou nada`;
+  // Redesenha a lista para a linha do item provado ficar marcada
+  // (verde): sem isso, a marca só aparecia na próxima atualização.
+  refreshShop();
   refreshShopPreview();
 }
 
@@ -280,7 +288,11 @@ function refreshShop() {
 // mostra as cenouras no HUD/loja quando o servidor responde
 const _updateMyScore = updateMyScore;
 updateMyScore = function (score, carrots) {
-  if (carrots !== null && carrots !== undefined) { myCarrots = carrots; refreshShop(); }
+  // O servidor manda o estado 10x por segundo: só redesenhar a loja
+  // quando as cenouras MUDAREM de verdade. Sem isso, a lista da loja
+  // era reconstruída a cada 100 ms e os botões sumiam debaixo do dedo
+  // na hora do toque — o clique não pegava.
+  if (carrots !== null && carrots !== undefined && carrots !== myCarrots) { myCarrots = carrots; refreshShop(); }
   _updateMyScore(score, carrots);
 };
 

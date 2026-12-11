@@ -31,6 +31,12 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 
 A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
 
+## Novidades da v5 — mapa 2 refeito: espinhos em tudo e um caminho só
+
+- **Espinhos em todo o mapa 2:** o chão inteiro é coberto de espinhos pontudos (verdes escuros, bem diferentes da lava laranja do mapa 1) — só o nascimento é seguro. **Encostar no espinho faz o mesmo que a lava: perde a cenoura que estiver carregando e volta ao início.**
+- **Só UM caminho para pular:** as plataformas formam uma única cadeia em zigue-zague do nascimento até a toca — 6 ilhas de 2,0 × 2,0, subindo 0,4 → 1,2 → 1,8 → 2,4 → 2,4 → 2,4. Não há rota alternativa nem atalho: nenhum pulo alcança uma ilha que não seja a próxima da cadeia (o vão entre as bordas é maior que o alcance de um pulo). As 3 cenouras ficam nas ilhas do caminho (2ª, 4ª e 5ª ilha) e a toca fica na última ilha.
+- O xamã continua podendo ajudar (regra global), e dá para voar com asas — mas a rota de plataformas é uma só. Os outros 4 mapas não mudaram.
+
 ## Novidades da v4 — mapas mais difíceis e 3D mais realista
 
 - **Dificuldade progressiva:** o mapa 1 é o mais fácil e o 5 o mais difícil. Todos os mapas continuam possíveis de completar (cenouras + toca), com a ajuda do xamã onde a regra já exige.
@@ -41,7 +47,7 @@ A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera a
 | Mapa | Nome | Toca | Como passar |
 |---|---|---|---|
 | 1 | Mar de Lava | (-7, -7) no chão | Lago de lava bem mais largo (11) com 5 pedras pequenas em diagonal a 45° — pule de pedra em pedra (ou peça uma tábua ao xamã). Quem toca na lava se queima: perde a cenoura e volta ao início. |
-| 2 | Ilhas no Céu | (8, -8) no alto (alt. 2,4) | Plataformas menores (2,4) em cadeia subindo: 0,6 → 1,2 → 1,8 → 2,4. Vãos maiores e mais altura. Dá para chegar pulando, com caixa do xamã ou voando com asas. |
+| 2 | Ilhas no Céu | (6,5, -7) no alto (alt. 2,4) | **v5: espinhos em tudo e um caminho só.** Chão todo de espinhos — encostar espeta: perde a cenoura e volta ao início (igual à lava). 6 ilhas de 2,0 em cadeia única subindo 0,4 → 1,2 → 1,8 → 2,4, com as cenouras no caminho e a toca na última ilha. Sem atalho: só a próxima ilha da cadeia é alcançável num pulo. |
 | 3 | Lua Leve | (-8, 0) no chão | Gravidade leve: pulos gigantes. Agora com 7 crateras e menos área segura. Dá para fazer sozinho, sem xamã. |
 | 4 | Toca no Alto | (0, -7,5) no alto (alt. 3,3) | Platô mais alto e mais estreito. A toca só é alcançável com a ajuda do xamã: 2 caixas empilhadas + pulo, ou balão + pulo. Pulo e asas não alcançam. |
 | 5 | Labirinto Verde | (-8, 8) no chão | Labirinto maior, com mais paredes, 4 becos sem saída e caminho bem mais longo (60 unidades do início até a toca, passando pelas 2 cenouras). |

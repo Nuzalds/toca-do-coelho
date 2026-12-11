@@ -428,10 +428,15 @@ wss.on("connection", (ws) => {
     }
 
     if (data.type === "burned") {
-      // Caiu na lava ou num buraco: perde a cenoura e volta ao início.
+      // Caiu na lava, no espinho ou num buraco: perde a cenoura e volta
+      // ao início. A mensagem muda conforme o perigo (o cliente avisa
+      // qual foi em data.hazard).
       player.hasCarrot = false;
       player.x = map().spawn.x; player.z = map().spawn.z; player.y = 0;
-      send(ws, { type: "respawned", message: "Você se queimou! Voltou ao início sem a cenoura." });
+      const message = data.hazard === "espinho"
+        ? "Você se espetou nos espinhos! Voltou ao início sem a cenoura."
+        : "Você se queimou! Voltou ao início sem a cenoura.";
+      send(ws, { type: "respawned", message });
       return;
     }
 

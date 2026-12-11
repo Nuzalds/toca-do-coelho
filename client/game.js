@@ -424,19 +424,25 @@ function animate() {
     }
   }
 
-  // lava queima / buraco derruba
+  // lava queima / espinho espeta / buraco derruba — a mesma punição:
+  // perde a cenoura e volta ao início (o servidor só recebe "burned").
   const now = Date.now();
   if (now - Game.lastBurn > 1500) {
     // abovePlatform, não standingOn: quem pula da pedra (ou cai de volta
     // nela) está acima do topo e não pode queimar — ver shared/physics.js.
     const overSolid = P.abovePlatform(platforms, Game.pos.x, Game.pos.z, Game.pos.y);
-    if ((P.inLava(map, Game.pos.x, Game.pos.z, Game.pos.y) && !overSolid) || Game.pos.y < -1) {
+    const inLava = P.inLava(map, Game.pos.x, Game.pos.z, Game.pos.y);
+    const inThorns = P.inThorns(map, Game.pos.x, Game.pos.z, Game.pos.y);
+    if (((inLava || inThorns) && !overSolid) || Game.pos.y < -1) {
       Game.lastBurn = now;
       dropCarriedCarrot();
       Game.hasCarrot = false;
       Game.pos.x = map.spawn.x; Game.pos.z = map.spawn.z; Game.pos.y = 0; Game.pos.vy = 0;
-      TocaSocket.send({ type: "burned" });
-      toast("Você se queimou! Voltou ao início sem a cenoura.");
+      const hazard = inThorns && !inLava ? "espinho" : "lava";
+      TocaSocket.send({ type: "burned", hazard });
+      toast(hazard === "espinho"
+        ? "Você se espetou nos espinhos! Voltou ao início sem a cenoura."
+        : "Você se queimou! Voltou ao início sem a cenoura.");
     }
   }
 

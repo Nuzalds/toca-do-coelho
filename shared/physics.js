@@ -27,6 +27,19 @@ function inPit(map, x, z, y) {
   return (map.pits || []).some((p) => pointInRect(x, z, p));
 }
 
+// Espinhos (mapa 2): o chão inteiro é espinhoso, menos as áreas seguras
+// (o nascimento, em thorns.safe). Encostar no espinho queima igual à
+// lava: perde a cenoura e volta ao início. Acima de y = 0,5 (pulando ou
+// sobre uma plataforma) não espeta — igual à lava.
+function inThorns(map, x, z, y) {
+  if (!map.thorns) return false;
+  if (y >= 0.5) return false;
+  for (const s of map.thorns.safe || []) {
+    if (pointInRect(x, z, s)) return false;
+  }
+  return true;
+}
+
 // Círculos que bloqueiam (pedras, crateras): empurra o jogador para fora.
 function resolveCircleObstacles(map, x, z, radius) {
   let nx = x, nz = z;
@@ -94,8 +107,8 @@ function dist3(ax, ay, az, bx, by, bz) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { jumpApex, pointInRect, pointInCenteredRect, inLava, inPit, resolveCircleObstacles, hitsWall, landingTop, standingOn, abovePlatform, dist3 };
+  module.exports = { jumpApex, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, landingTop, standingOn, abovePlatform, dist3 };
 }
 if (typeof window !== "undefined") {
-  window.TOCA_PHYSICS = { jumpApex, pointInRect, pointInCenteredRect, inLava, inPit, resolveCircleObstacles, hitsWall, landingTop, standingOn, abovePlatform, dist3 };
+  window.TOCA_PHYSICS = { jumpApex, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, landingTop, standingOn, abovePlatform, dist3 };
 }

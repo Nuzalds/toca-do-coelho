@@ -61,7 +61,7 @@ const MAPS = [
   {
     id: 2,
     name: "Ilhas no Céu",
-    subtitle: "Pule de plataforma em plataforma — cuidado com os buracos",
+    subtitle: "Só um caminho de ilha em ilha — o chão todo é espinho!",
     background: "#8ecae6",
     floorColor: "#7fb069",
     skyColor: "#aee3ff",
@@ -69,32 +69,40 @@ const MAPS = [
     ambient: { color: 0xffffff, intensity: 0.6 },
     gravity: 22,
     spawn: { x: 0, z: 8 },
-    hole: { x: 8, z: -8, y: 2.4 },
+    hole: { x: 6.5, z: -7, y: 2.4 },
     carrots: [
-      { x: -6, z: 6, y: 0.35 },
-      { x: -1, z: 1, y: 1.55 },
-      { x: 2.5, z: -2.5, y: 2.15 },
+      { x: -6, z: 2, y: 1.55 },
+      { x: 0, z: -4, y: 2.75 },
+      { x: 3, z: -7, y: 2.75 },
     ],
     lava: [],
+    // ESPINHOS EM TUDO (v5): o chão do mapa 2 é espinhoso — quem encosta
+    // perde a cenoura e volta ao início, igual à lava (ver shared/physics
+    // inThorns). Só o nascimento é seguro (thorns.safe); o resto do
+    // caminho são as ilhas (plataformas). Acima de y = 0,5 (pulando ou
+    // sobre uma plataforma) não espeta.
+    thorns: {
+      safe: [{ x: -1.8, z: 6.2, w: 3.6, d: 3.3 }],
+    },
     platforms: [
-      // ilhas menores (2,4 x 2,4) e mais altas, em escada até a toca
-      { x: -4.5, z: 4.5, w: 2.4, d: 2.4, top: 0.6 },
-      { x: -1, z: 1, w: 2.4, d: 2.4, top: 1.2 },
-      { x: 2.5, z: -2.5, w: 2.4, d: 2.4, top: 1.8 },
-      { x: 6, z: -6, w: 2.4, d: 2.4, top: 2.4 },
-      { x: 8, z: -8, w: 2.2, d: 2.2, top: 2.4 },
+      // UM CAMINHO SÓ (v5): cadeia única em zigue-zague do nascimento até
+      // a toca. Cada pulo é reto ou diagonal a 45° — uma das 8 direções
+      // que o jogador consegue segurar no teclado (o zigue-zague 3,-2 da
+      // v4 inicial pedia 57° e o coelho errava a pedra, rodada 4).
+      // Plataformas 2,0 x 2,0; vãos de ~1,4 na diagonal e 1,0 no reto.
+      // A 1ª ilha é mais baixa (topo 0,4): o pulo da beirada do nascimento
+      // chega nela com folga, sem espetar no espinho do caminho.
+      { x: -3, z: 5, w: 2, d: 2, top: 0.4 },
+      { x: -6, z: 2, w: 2, d: 2, top: 1.2 },
+      { x: -3, z: -1, w: 2, d: 2, top: 1.8 },
+      { x: 0, z: -4, w: 2, d: 2, top: 2.4 },
+      { x: 3, z: -7, w: 2, d: 2, top: 2.4 },
+      { x: 6.5, z: -7, w: 2, d: 2, top: 2.4 },
     ],
-    pits: [
-      // buracos no chão: cair aqui volta ao spawn (só visuais por enquanto)
-      { x: -9.5, z: -9.5, w: 6, d: 4 },
-      { x: 3.5, z: -9.5, w: 6, d: 4 },
-      { x: -9.5, z: 2, w: 2.5, d: 4 },
-      { x: 5.5, z: 2, w: 4, d: 3 },
-      { x: -9.5, z: 5.5, w: 3, d: 4 },
-    ],
+    pits: [],
     walls: [],
     obstacles: [],
-    tip: "Pule de ilha em ilha — as ilhas são menores agora. A toca fica na ilha mais alta: dá para chegar pulando, com uma caixa do xamã ou voando com asas.",
+    tip: "O chão todo é espinho! Siga o único caminho de ilha em ilha: pule em diagonal ou reto, sempre para a próxima ilha. Quem cai no espinho perde a cenoura e volta ao início.",
   },
   {
     id: 3,

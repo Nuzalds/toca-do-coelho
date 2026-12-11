@@ -65,6 +65,18 @@ button.item.locked { opacity: .65; }
   border: none; border-radius: 10px; cursor: pointer;
 }
 /* ---------- Loja com provador ---------- */
+/* A prévia do coelho fica FIXA no topo da loja enquanto a lista de
+   itens rola embaixo: o cabeçalho é sticky dentro do painel rolável
+   (#shop tem overflow-y:auto) e tem fundo branco opaco para os itens
+   não aparecerem através dele. O top negativo (-14px, o padding do
+   painel) e as margens negativas fazem o cabeçalho cobrir a faixa do
+   padding também — sem isso, ao rolar, uma linha cortada aparecia
+   por cima do título, na faixa de 14px entre a borda e o cabeçalho. */
+#shopHead {
+  position: sticky; top: -14px; z-index: 2;
+  background: #fff; margin: -14px -14px 0; padding: 14px 14px 6px;
+}
+#shopHead h3 { margin-top: 0; }
 #shopPreview { background: #8ecae6; margin: 6px 0 2px; }
 #tryLabel { margin: 4px 0; font-size: 14px; font-weight: bold; color: #2d6a4f; min-height: 18px; }
 button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; background: #f1f1f1; cursor: pointer; font-size: 13px; margin-bottom: 6px; }

@@ -318,7 +318,8 @@ function groundTexture(map) {
 
   // Caminho de terra do nascimento até as cenouras e a toca (só onde o
   // caminho não cruza lava nem buraco — para não enganar ninguém).
-  if (map.id !== 5) {
+  // No mapa de espinhos não há caminho de terra: o caminho são as ilhas.
+  if (map.id !== 5 && !map.thorns) {
     const clear = (x1, z1, x2, z2) => {
       for (let d = 0; d <= 1.001; d += 0.05) {
         const x = x1 + (x2 - x1) * d, z = z1 + (z2 - z1) * d;
@@ -370,6 +371,11 @@ function hedgeTexture() {
 // O ponto (x,z) está livre para decoração? (longe de nascimento, toca,
 // cenouras, plataformas, paredes, lava, buracos e obstáculos)
 function isFreeSpot(map, x, z, m) {
+  // mapa de espinhos: decoração só no nascimento (área segura)
+  if (map.thorns) {
+    const safe = (map.thorns.safe || []).some((s) => x >= s.x && x <= s.x + s.w && z >= s.z && z <= s.z + s.d);
+    if (!safe) return false;
+  }
   const dSpawn = Math.hypot(x - map.spawn.x, z - map.spawn.z);
   if (dSpawn < 1.6) return false;
   const dHole = Math.hypot(x - map.hole.x, z - map.hole.z);
@@ -454,6 +460,51 @@ function buildMapGroup(map) {
       chunk.position.set(lv.x + 2 + rnd() * (lv.w - 4), 0.05, lv.z + 0.7 + rnd() * (lv.d - 1.4));
       g.add(chunk);
     }
+  }
+
+  // espinhos (mapa 2): o chão inteiro é espinhoso, menos o nascimento e
+  // menos onde há plataforma em cima. InstancedMesh: centenas de espinhos
+  // num só desenho, sem pesar no celular. Pontudos e escuros, bem
+  // diferentes da lava laranja.
+  if (map.thorns) {
+    const thornGeo = new THREE.ConeGeometry(0.17, 0.55, 6);
+    const thornMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true });
+    const trnd = mulberry32(map.id * 7919 + 777);
+    const inSafe = (x, z) => (map.thorns.safe || []).some((s) =>
+      x >= s.x - 0.15 && x <= s.x + s.w + 0.15 && z >= s.z - 0.15 && z <= s.z + s.d + 0.15);
+    const underPlatform = (x, z) => (map.platforms || []).some((p) =>
+      Math.abs(x - p.x) < p.w / 2 + 0.3 && Math.abs(z - p.z) < p.d / 2 + 0.3);
+    const spots = [];
+    for (let x = -9.3; x <= 9.3; x += 0.62) {
+      for (let z = -9.3; z <= 9.3; z += 0.62) {
+        if (inSafe(x, z) || underPlatform(x, z)) continue;
+        spots.push([x + (trnd() - 0.5) * 0.25, z + (trnd() - 0.5) * 0.25]);
+      }
+    }
+    const thorns = new THREE.InstancedMesh(thornGeo, thornMat, spots.length);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const v = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    const col = new THREE.Color();
+    const tones = [0x2e4a34, 0x24382a, 0x3a5a40, 0x1d2b22];
+    spots.forEach(([x, z], i) => {
+      e.set((trnd() - 0.5) * 0.35, trnd() * Math.PI, (trnd() - 0.5) * 0.35);
+      q.setFromEuler(e);
+      const s = 0.8 + trnd() * 0.5;
+      sc.set(s, s * (0.9 + trnd() * 0.4), s);
+      v.set(x, 0.27 * sc.y, z);
+      m4.compose(v, q, sc);
+      thorns.setMatrixAt(i, m4);
+      thorns.setColorAt(i, col.setHex(tones[i % tones.length]));
+    });
+    thorns.instanceMatrix.needsUpdate = true;
+    if (thorns.instanceColor) thorns.instanceColor.needsUpdate = true;
+    thorns.receiveShadow = true;
+    thorns.userData.isThorns = true;
+    g.add(thorns);
+    g.userData.thornMesh = thorns;
   }
 
   // buracos (plano escuro, um pouco abaixo do chão; no céu, azul de céu)
