@@ -23,6 +23,11 @@ const fs = require("fs");
 const path = require("path");
 const WebSocket = require("ws");
 const { MAPS, MAP_DURATION_SECONDS, INTERMISSION_SECONDS, MAX_PLAYERS } = require("./maps");
+
+// Duração do mapa em segundos. TOCA_MAP_DURATION só existe para os testes
+// de navegador (o renderizador de software é ~15x mais lento que um celular
+// de verdade) — o jogo de verdade sempre usa 60 s.
+const MAP_DURATION = Math.max(10, parseInt(process.env.TOCA_MAP_DURATION || "", 10) || MAP_DURATION_SECONDS);
 const logic = require("./logic");
 const { SHAMAN_ITEMS, SHAMAN_LIMITS, CATALOG } = require("../shared/items");
 const { createStore, blankAccount } = require("./db");
@@ -36,6 +41,9 @@ console.log(store.enabled
   : "Contas desativadas — jogo só como convidado (sem MONGODB_URI).");
 
 const PORT = Number(process.env.PORT || 3000);
+// TOCA_START_MAP: só para os testes automatizados — começa o jogo num
+// mapa específico (0 a 4) em vez do mapa 1. Sem a variável, é sempre 0.
+const START_MAP = Math.min(MAPS.length - 1, Math.max(0, Number(process.env.TOCA_START_MAP || 0)));
 const ROOT = path.join(__dirname, "..");
 
 const MIME = {
@@ -71,7 +79,7 @@ const wss = new WebSocket.Server({ server });
 const game = {
   phase: "lobby", // lobby | playing | intermission | finished
   mapIndex: 0,
-  timeLeft: MAP_DURATION_SECONDS,
+  timeLeft: MAP_DURATION,
   arrivals: 0,
   finishCountdown: null, // segundos restantes após o 1º entrar na toca
   shaman: null,
@@ -132,7 +140,7 @@ function startMap(index) {
   if (!game.players.size) { game.phase = "lobby"; return; }
   game.mapIndex = index;
   game.phase = "playing";
-  game.timeLeft = MAP_DURATION_SECONDS;
+  game.timeLeft = MAP_DURATION;
   game.arrivals = 0;
   game.finishCountdown = null;
   game.objects = [];
@@ -141,8 +149,10 @@ function startMap(index) {
     p.hasCarrot = false;
     p.x = map().spawn.x; p.z = map().spawn.z; p.y = 0;
   }
-  // Xamã: no mapa 1 é o primeiro jogador; depois, o campeão do mapa anterior.
-  if (index === 0 && !game.shaman) {
+  // Xamã: o campeão do mapa anterior vira o xamã do próximo; no 1º mapa
+  // (ou quando ainda não há xamã — por exemplo, começando direto num
+  // mapa que não é o 1), é o primeiro jogador que entrou.
+  if (!game.shaman) {
     const first = [...game.players.values()][0];
     game.shaman = first ? first.nickname : null;
   }
@@ -204,10 +214,10 @@ function snapshot() {
 function resetGame() {
   for (const p of game.players.values()) {
     Object.assign(p, logic.createPlayer(p.nickname));
-    p.x = MAPS[0].spawn.x; p.z = MAPS[0].spawn.z;
+    p.x = MAPS[START_MAP].spawn.x; p.z = MAPS[START_MAP].spawn.z;
   }
   game.shaman = null;
-  startMap(0);
+  startMap(START_MAP);
 }
 
 // ---------- contas ----------
@@ -374,7 +384,7 @@ wss.on("connection", (ws) => {
         game.phase = "playing";
         game.timer = game.timer || setInterval(tick, 1000);
         game.snapshotTimer = game.snapshotTimer || setInterval(snapshot, 100);
-        game.startTimer = game.startTimer || setTimeout(() => startMap(0), 1500);
+        game.startTimer = game.startTimer || setTimeout(() => startMap(START_MAP), 1500);
       }
       return;
     }
@@ -455,9 +465,17 @@ wss.on("connection", (ws) => {
       const x = Math.max(-9.5, Math.min(9.5, Number(data.x) || 0));
       const z = Math.max(-9.5, Math.min(9.5, Number(data.z) || 0));
       const tops = { tabua: 0.2, caixa: 1.0, balao: 2.2, trampolim: 0.3 };
+      let top = tops[data.item];
+      if (data.item === "caixa") {
+        // Empilhar: uma caixa colocada em cima de outra caixa sobe 1,0 —
+        // é assim que o xamã constrói a escada até a toca do mapa 4
+        // (2 caixas = 2,0 + pulo 1,45 = 3,45, alcança o platô de 3,3).
+        const stacked = game.objects.filter((o) => o.item === "caixa" && Math.hypot(o.x - x, o.z - z) < 0.8);
+        if (stacked.length) top = Math.max(...stacked.map((o) => o.top)) + 1.0;
+      }
       const lifetime = data.item === "balao" ? SHAMAN_LIMITS.balloonLifetimeSeconds : SHAMAN_LIMITS.objectLifetimeSeconds;
       player._lastPlace = now;
-      const obj = { id: game.nextObjectId++, item: data.item, x, z, top: tops[data.item], expiresAt: now + lifetime * 1000 };
+      const obj = { id: game.nextObjectId++, item: data.item, x, z, top, expiresAt: now + lifetime * 1000 };
       game.objects.push(obj);
       broadcast({ type: "objectPlaced", object: obj });
       return;
@@ -483,7 +501,7 @@ wss.on("connection", (ws) => {
     if (!game.players.size) {
       game.phase = "lobby";
       game.shaman = null;
-      game.mapIndex = 0;
+      game.mapIndex = START_MAP;
       game.objects = [];
       game.carrots = [];
       if (game.timer) { clearInterval(game.timer); game.timer = null; }

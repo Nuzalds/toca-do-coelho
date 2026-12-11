@@ -250,5 +250,11 @@ function buildRabbit(appearance, isShaman) {
     group.scale.setScalar(1.35);
   }
 
+  // o coelho projeta sombra no chão (menos o anel do xamã, que é
+  // transparente e ficaria uma mancha redonda no chão)
+  group.traverse((o) => {
+    if (o.isMesh && !(o.material && o.material.transparent)) o.castShadow = true;
+  });
+
   return { group, animated };
 }

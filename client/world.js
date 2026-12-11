@@ -19,6 +19,242 @@ function mulberry32(seed) {
   };
 }
 
+// ---------- texturas desenhadas em canvas (baratas, sem pesar no celular) ----------
+const TEX_CACHE = {};
+function canvasTexture(size, draw) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  draw(c.getContext("2d"), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function woodTexture() {
+  if (TEX_CACHE.wood) return TEX_CACHE.wood;
+  TEX_CACHE.wood = canvasTexture(128, (ctx, s) => {
+    ctx.fillStyle = "#b07d3f"; ctx.fillRect(0, 0, s, s);
+    for (let p = 0; p < 4; p++) {
+      const y = p * 32;
+      ctx.fillStyle = p % 2 ? "#a06f33" : "#bb8748";
+      ctx.fillRect(0, y, s, 30);
+      ctx.fillStyle = "rgba(90,55,20,0.55)";
+      ctx.fillRect(0, y + 30, s, 2);
+      ctx.strokeStyle = "rgba(90,55,20,0.35)"; ctx.lineWidth = 1;
+      for (let g = 0; g < 5; g++) {
+        ctx.beginPath();
+        const gy = y + 6 + g * 5;
+        ctx.moveTo(0, gy);
+        ctx.bezierCurveTo(40, gy + 3, 90, gy - 3, s, gy + 2);
+        ctx.stroke();
+      }
+    }
+  });
+  return TEX_CACHE.wood;
+}
+function stoneTexture() {
+  if (TEX_CACHE.stone) return TEX_CACHE.stone;
+  TEX_CACHE.stone = canvasTexture(128, (ctx, s) => {
+    ctx.fillStyle = "#8d8d8d"; ctx.fillRect(0, 0, s, s);
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 260; i++) {
+      const g = 110 + Math.floor(rnd() * 70);
+      ctx.fillStyle = `rgb(${g},${g},${g})`;
+      ctx.beginPath();
+      ctx.arc(rnd() * s, rnd() * s, 2 + rnd() * 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(60,60,60,0.5)"; ctx.lineWidth = 1.5;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      let x = rnd() * s, y = rnd() * s;
+      ctx.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * 40; y += (rnd() - 0.5) * 40; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+  });
+  return TEX_CACHE.stone;
+}
+function dirtTexture() {
+  if (TEX_CACHE.dirt) return TEX_CACHE.dirt;
+  TEX_CACHE.dirt = canvasTexture(128, (ctx, s) => {
+    ctx.fillStyle = "#7a5230"; ctx.fillRect(0, 0, s, s);
+    let seed = 13;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 320; i++) {
+      const g = Math.floor(rnd() * 60);
+      ctx.fillStyle = `rgb(${122 + g},${82 + Math.floor(g * 0.6)},${48 + Math.floor(g * 0.4)})`;
+      ctx.beginPath();
+      ctx.arc(rnd() * s, rnd() * s, 1 + rnd() * 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  return TEX_CACHE.dirt;
+}
+
+// Buraco: preto no meio que some nas bordas, como um buraco de verdade
+// no chão (em vez de um retângulo preto chapado). A borda transparente
+// deixa ver a terra por baixo.
+function pitTexture() {
+  if (TEX_CACHE.pit) return TEX_CACHE.pit;
+  TEX_CACHE.pit = canvasTexture(128, (ctx, s) => {
+    const g = ctx.createRadialGradient(s / 2, s / 2, s * 0.05, s / 2, s / 2, s * 0.5);
+    g.addColorStop(0, "rgba(0,0,0,0.98)");
+    g.addColorStop(0.55, "rgba(5,5,12,0.95)");
+    g.addColorStop(0.85, "rgba(10,10,20,0.45)");
+    g.addColorStop(1, "rgba(10,10,20,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, s, s);
+  });
+  return TEX_CACHE.pit;
+}
+
+// Fundo ilustrado fixo por mapa (céu, montanhas, nuvens): um plano grande
+// atrás da área de jogo. Ele NÃO se move — só os coelhos se movem.
+function buildBackdrop(map) {
+  const c = document.createElement("canvas");
+  c.width = 1024; c.height = 512;
+  const ctx = c.getContext("2d");
+  let seed = 5;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const sky = (top, bottom) => {
+    const g = ctx.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0, top); g.addColorStop(1, bottom);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 512);
+  };
+  const cloud = (x, y, s) => {
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, s, s * 0.38, 0, 0, Math.PI * 2);
+    ctx.ellipse(x - s * 0.55, y + s * 0.08, s * 0.6, s * 0.28, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + s * 0.55, y + s * 0.08, s * 0.6, s * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const mountain = (x, baseY, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - w, baseY); ctx.lineTo(x, baseY - h); ctx.lineTo(x + w, baseY);
+    ctx.closePath(); ctx.fill();
+  };
+  const bird = (x, y, s) => {
+    ctx.strokeStyle = "#333"; ctx.lineWidth = 3; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x - s, y); ctx.quadraticCurveTo(x - s * 0.4, y - s * 0.7, x, y);
+    ctx.quadraticCurveTo(x + s * 0.4, y - s * 0.7, x + s, y);
+    ctx.stroke();
+  };
+  const stars = (n) => {
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * 1024, y = rnd() * 330, r = rnd() < 0.12 ? 3.2 : 1.4;
+      ctx.fillStyle = `rgba(255,255,255,${0.5 + rnd() * 0.5})`;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  };
+  const pines = (y, color, n, hMin, hMax) => {
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * 1024, h = hMin + rnd() * (hMax - hMin), w = h * 0.28;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x - w, y); ctx.lineTo(x, y - h); ctx.lineTo(x + w, y);
+      ctx.closePath(); ctx.fill();
+      ctx.fillRect(x - w * 0.12, y, w * 0.24, h * 0.14);
+    }
+  };
+
+  if (map.id === 1) {
+    // Mar de Lava: céu alaranjado, sol, vulcões com lava
+    sky("#ff7b2f", "#ffd9a0");
+    const g = ctx.createRadialGradient(830, 90, 10, 830, 90, 150);
+    g.addColorStop(0, "rgba(255,230,150,0.95)"); g.addColorStop(1, "rgba(255,230,150,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 512);
+    ctx.fillStyle = "#fff3c4"; ctx.beginPath(); ctx.arc(830, 90, 44, 0, Math.PI * 2); ctx.fill();
+    cloud(180, 110, 70); cloud(420, 70, 55); cloud(650, 150, 60);
+    mountain(120, 512, 320, 300, "#5a2c1c");
+    mountain(430, 512, 380, 380, "#3a1f16");
+    mountain(760, 512, 340, 320, "#5a2c1c");
+    mountain(990, 512, 280, 260, "#3a1f16");
+    ctx.fillStyle = "#ff4500";
+    for (const [x, w] of [[430, 26], [120, 20], [760, 22]]) {
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2, 132); ctx.lineTo(x + w / 2, 132);
+      ctx.lineTo(x + w * 0.4, 512); ctx.lineTo(x - w * 0.4, 512);
+      ctx.closePath(); ctx.fill();
+    }
+    bird(300, 200, 12); bird(360, 230, 10); bird(560, 180, 11);
+  } else if (map.id === 2) {
+    // Ilhas no Céu: céu azul, nuvens, montanhas verdes, ilhas flutuantes
+    sky("#5fb2f0", "#d6f0ff");
+    ctx.fillStyle = "#fff8d6"; ctx.beginPath(); ctx.arc(140, 80, 40, 0, Math.PI * 2); ctx.fill();
+    cloud(260, 130, 80); cloud(560, 90, 65); cloud(840, 160, 75); cloud(430, 210, 55);
+    mountain(150, 512, 360, 220, "#8fbf7f");
+    mountain(480, 512, 400, 280, "#6a994e");
+    mountain(820, 512, 380, 240, "#8fbf7f");
+    mountain(1020, 512, 260, 200, "#6a994e");
+    for (const [x, y, w] of [[300, 260, 90], [720, 300, 110], [520, 340, 70]]) {
+      ctx.fillStyle = "#6a994e";
+      ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#7a5230";
+      ctx.beginPath(); ctx.moveTo(x - w * 0.8, y + 4); ctx.lineTo(x + w * 0.8, y + 4);
+      ctx.lineTo(x, y + w * 0.55); ctx.closePath(); ctx.fill();
+    }
+    bird(200, 180, 12); bird(640, 220, 11); bird(900, 260, 10);
+  } else if (map.id === 3) {
+    // Lua Leve: céu noturno com estrelas e lua grande
+    sky("#0a1030", "#1b2a4a");
+    stars(140);
+    const g = ctx.createRadialGradient(800, 130, 20, 800, 130, 190);
+    g.addColorStop(0, "rgba(220,230,255,0.35)"); g.addColorStop(1, "rgba(220,230,255,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 512);
+    ctx.fillStyle = "#e8ecf5"; ctx.beginPath(); ctx.arc(800, 130, 78, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(180,190,215,0.8)";
+    for (const [x, y, r] of [[770, 105, 14], [825, 150, 10], [790, 165, 7], [835, 100, 6]]) {
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    mountain(150, 512, 360, 200, "#2a3a5a");
+    mountain(500, 512, 420, 260, "#1f2c47");
+    mountain(860, 512, 380, 210, "#2a3a5a");
+    pines(512, "#16233d", 26, 60, 130);
+  } else if (map.id === 4) {
+    // Toca no Alto: penhasco, pinheiros e montanhas
+    sky("#8ecae6", "#d6f0ff");
+    ctx.fillStyle = "#fff8d6"; ctx.beginPath(); ctx.arc(880, 80, 42, 0, Math.PI * 2); ctx.fill();
+    cloud(200, 100, 70); cloud(500, 70, 55);
+    mountain(500, 512, 420, 220, "#7fb069");
+    mountain(900, 512, 360, 190, "#8fbf7f");
+    ctx.fillStyle = "#8b5a2b";
+    ctx.beginPath();
+    ctx.moveTo(0, 512); ctx.lineTo(0, 140); ctx.lineTo(120, 110);
+    ctx.lineTo(220, 210); ctx.lineTo(180, 300); ctx.lineTo(260, 400); ctx.lineTo(200, 512);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#6b4423";
+    ctx.beginPath();
+    ctx.moveTo(0, 300); ctx.lineTo(90, 260); ctx.lineTo(150, 340); ctx.lineTo(60, 420); ctx.lineTo(0, 400);
+    ctx.closePath(); ctx.fill();
+    pines(512, "#1b4332", 30, 70, 150);
+    bird(420, 180, 12); bird(480, 210, 10);
+  } else {
+    // Labirinto Verde: floresta em camadas com raios de sol
+    sky("#a8e0a0", "#e8f5d8");
+    const g = ctx.createRadialGradient(512, 60, 20, 512, 60, 420);
+    g.addColorStop(0, "rgba(255,250,200,0.55)"); g.addColorStop(1, "rgba(255,250,200,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 512);
+    ctx.fillStyle = "#fff3b0"; ctx.beginPath(); ctx.arc(512, 60, 40, 0, Math.PI * 2); ctx.fill();
+    cloud(180, 90, 60); cloud(820, 120, 65);
+    mountain(300, 512, 380, 200, "#40916c");
+    mountain(750, 512, 400, 230, "#2d6a4f");
+    pines(512, "#2d6a4f", 34, 90, 190);
+    pines(512, "#1b4332", 30, 60, 130);
+    bird(350, 170, 11); bird(700, 200, 10);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(100, 30),
+    new THREE.MeshBasicMaterial({ map: tex, fog: false })
+  );
+  mesh.position.set(0, 9, -26);
+  return mesh;
+}
+
 // ---------- textura do chão (canvas 512x512 = mundo 19x19) ----------
 function groundTexture(map) {
   const S = 512, U = S / 19; // pixels por unidade
@@ -165,6 +401,9 @@ function buildMapGroup(map) {
   g.userData.occluders = [];
   const rnd = mulberry32(map.id * 7919 + 13);
 
+  // fundo ilustrado fixo atrás da área de jogo (não se move)
+  g.add(buildBackdrop(map));
+
   // chão com textura do tema
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(19, 19),
@@ -172,11 +411,12 @@ function buildMapGroup(map) {
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = 0;
+  floor.receiveShadow = true;
   g.add(floor);
 
   // cerca de madeira ao redor do mapa (só visual: o coelho já não sai de ±9.5)
-  const wood = new THREE.MeshStandardMaterial({ color: 0x8b5a2b });
-  const woodDark = new THREE.MeshStandardMaterial({ color: 0x6b4423 });
+  const wood = new THREE.MeshStandardMaterial({ map: woodTexture() });
+  const woodDark = new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0x8a6a42 });
   for (let i = 0; i <= 10; i++) {
     const t = -9.7 + i * 1.94;
     for (const [x, z] of [[t, -9.7], [t, 9.7], [-9.7, t], [9.7, t]]) {
@@ -220,7 +460,9 @@ function buildMapGroup(map) {
   for (const p of map.pits || []) {
     const pit = new THREE.Mesh(
       new THREE.PlaneGeometry(p.w, p.d),
-      new THREE.MeshBasicMaterial({ color: map.id === 2 ? 0xaee3ff : 0x050505 })
+      map.id === 2
+        ? new THREE.MeshBasicMaterial({ color: 0xaee3ff })
+        : new THREE.MeshBasicMaterial({ map: pitTexture(), transparent: true, depthWrite: false })
     );
     pit.rotation.x = -Math.PI / 2;
     pit.position.set(p.x + p.w / 2, 0.01, p.z + p.d / 2);
@@ -229,9 +471,9 @@ function buildMapGroup(map) {
 
   // plataformas (caixas sólidas) — cor do tema: ilha de grama, rocha, lua, morro
   const topGrass = new THREE.MeshStandardMaterial({ color: 0x7fb069 });
-  const dirt = new THREE.MeshStandardMaterial({ color: 0x8b5a2b });
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x7a6a58 });
-  const moonMat = new THREE.MeshStandardMaterial({ color: 0x8a8f98 });
+  const dirt = new THREE.MeshStandardMaterial({ map: dirtTexture() });
+  const rockMat = new THREE.MeshStandardMaterial({ map: stoneTexture() });
+  const moonMat = new THREE.MeshStandardMaterial({ map: stoneTexture(), color: 0xbfc4cc });
   const hillTop = new THREE.MeshStandardMaterial({ color: 0x6a994e });
   function platformMats() {
     if (map.id === 2) return [dirt, dirt, topGrass, dirt, dirt, dirt];
@@ -244,6 +486,7 @@ function buildMapGroup(map) {
   for (const pl of map.platforms || []) {
     const box = new THREE.Mesh(new THREE.BoxGeometry(pl.w, pl.top, pl.d), platMats);
     box.position.set(pl.x, pl.top / 2, pl.z);
+    box.receiveShadow = true;
     box.material = Array.isArray(platMats)
       ? platMats.map((m) => { const c = m.clone(); c.transparent = true; return c; })
       : (() => { const c = platMats.clone(); c.transparent = true; return c; })();
@@ -264,6 +507,7 @@ function buildMapGroup(map) {
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: hedgeTex, transparent: true });
     const wall = new THREE.Mesh(new THREE.BoxGeometry(w.w, 2, w.d), mat);
     wall.position.set(w.x + w.w / 2, 1, w.z + w.d / 2);
+    wall.receiveShadow = true;
     g.add(wall);
     g.userData.wallMeshes.push(wall);
     g.userData.occluders.push(wall);
@@ -284,14 +528,19 @@ function buildMapGroup(map) {
         new THREE.MeshStandardMaterial({ color: 0x6c757d })
       );
       crater.position.set(ob.x, 0.07, ob.z);
+      crater.receiveShadow = true;
       g.add(crater);
     } else {
+      // pedra com faces (dodecaedro) em vez de bola lisa
       const rock = new THREE.Mesh(
-        new THREE.SphereGeometry(ob.r, 12, 10),
-        new THREE.MeshStandardMaterial({ color: 0x8d99ae })
+        new THREE.DodecahedronGeometry(ob.r, 0),
+        new THREE.MeshStandardMaterial({ color: 0x8d99ae, flatShading: true })
       );
       rock.scale.y = 0.7;
+      rock.rotation.y = rnd() * Math.PI;
       rock.position.set(ob.x, 0.3, ob.z);
+      rock.castShadow = true;
+      rock.receiveShadow = true;
       g.add(rock);
     }
   }
@@ -323,15 +572,25 @@ function buildMapGroup(map) {
   }
   function tree(x, z) {
     const t = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0x6b4423 }));
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.9, 8), new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0x9a7a52 }));
     trunk.position.y = 0.45;
+    trunk.castShadow = true;
     t.add(trunk);
     const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.1, 10), new THREE.MeshStandardMaterial({ color: 0x2d6a4f }));
     c1.position.y = 1.3;
+    c1.castShadow = true;
     t.add(c1);
     const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.85, 10), new THREE.MeshStandardMaterial({ color: 0x40916c }));
     c2.position.y = 1.95;
+    c2.castShadow = true;
     t.add(c2);
+    // frutinhas vermelhas na copa
+    for (let i = 0; i < 4; i++) {
+      const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshStandardMaterial({ color: 0xe63946 }));
+      const a = rnd() * Math.PI * 2;
+      fruit.position.set(Math.cos(a) * 0.45, 1.1 + rnd() * 0.7, Math.sin(a) * 0.45);
+      t.add(fruit);
+    }
     t.position.set(x, 0, z);
     return t;
   }
@@ -420,10 +679,12 @@ function buildMapGroup(map) {
   // ---------- toca EM PÉ: monte de terra + porta em arco ----------
   const hole = map.hole;
   const burrow = new THREE.Group();
-  const moundMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, transparent: true });
+  const moundMat = new THREE.MeshStandardMaterial({ map: dirtTexture(), transparent: true });
   const mound = new THREE.Mesh(new THREE.SphereGeometry(1.05, 20, 14), moundMat);
   mound.scale.set(1.35, 0.8, 1.15);
   mound.position.y = 0.28;
+  mound.castShadow = true;
+  mound.receiveShadow = true;
   burrow.add(mound);
   g.userData.occluders.push(mound);
   // grama no topo do monte
@@ -489,6 +750,7 @@ function buildCarrotMesh() {
   );
   body.rotation.x = Math.PI; // ponta para baixo
   body.position.y = 0.14;
+  body.castShadow = true;
   group.add(body);
   for (let i = -1; i <= 1; i++) {
     const leaf = new THREE.Mesh(
@@ -508,16 +770,21 @@ function buildShamanObjectMesh(obj) {
   if (obj.item === "tabua") {
     const plank = new THREE.Mesh(
       new THREE.BoxGeometry(3, 0.2, 0.8),
-      new THREE.MeshStandardMaterial({ color: 0xd9a05b })
+      new THREE.MeshStandardMaterial({ map: woodTexture() })
     );
     plank.position.y = 0.1;
+    plank.castShadow = true;
+    plank.receiveShadow = true;
     group.add(plank);
   } else if (obj.item === "caixa") {
+    // a caixa pode estar empilhada: a altura vem do servidor (obj.top)
     const box = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshStandardMaterial({ color: 0xc68a4b })
+      new THREE.MeshStandardMaterial({ map: woodTexture() })
     );
-    box.position.y = 0.5;
+    box.position.y = (obj.top || 1.0) - 0.5;
+    box.castShadow = true;
+    box.receiveShadow = true;
     group.add(box);
   } else if (obj.item === "balao") {
     const balloon = new THREE.Mesh(
@@ -526,12 +793,14 @@ function buildShamanObjectMesh(obj) {
     );
     balloon.scale.set(1, 1.2, 1);
     balloon.position.y = 2.6;
+    balloon.castShadow = true;
     group.add(balloon);
     const basket = new THREE.Mesh(
       new THREE.BoxGeometry(0.9, 0.25, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x8b5a2b })
+      new THREE.MeshStandardMaterial({ map: woodTexture() })
     );
     basket.position.y = 2.2;
+    basket.castShadow = true;
     group.add(basket);
   } else if (obj.item === "trampolim") {
     const base = new THREE.Mesh(
@@ -539,6 +808,7 @@ function buildShamanObjectMesh(obj) {
       new THREE.MeshStandardMaterial({ color: 0x3a86ff })
     );
     base.position.y = 0.12;
+    base.castShadow = true;
     group.add(base);
     const pad = new THREE.Mesh(
       new THREE.CylinderGeometry(0.5, 0.5, 0.08, 16),

@@ -71,6 +71,38 @@ function bufferMessages(ws) {
   return ws;
 }
 
+// Primeiro teste do arquivo: a sala está limpa (o servidor acabou de
+// subir), então o primeiro jogador é o xamã e o mapa 1 começa em 1,5 s.
+// Tem que rodar antes dos outros: depois que um mapa começa, quem entra
+// no meio da partida não recebe mapStart.
+test("servidor: xamã empilha caixas — a 2ª no mesmo lugar sobe 1,0 (escada do mapa 4)", async () => {
+  await new Promise((r) => setTimeout(r, 100));
+  const port = server.address().port;
+  const ws = bufferMessages(new WebSocket(`ws://localhost:${port}`));
+  await new Promise((resolve) => ws.on("open", resolve));
+  ws.send(JSON.stringify({ type: "join", nickname: "Pilha", appearance: { fur: "branco", hair: "nenhum", eyes: "castanho", ears: "compridas", hat: "nenhum", clothes: "nenhuma", wings: "nenhuma" } }));
+  const mapStart = await waitFor(ws, (d) => d.type === "mapStart");
+  assert.equal(mapStart.shaman, "Pilha", "o primeiro jogador é o xamã");
+
+  ws.send(JSON.stringify({ type: "place", item: "caixa", x: 1, z: 1 }));
+  const first = await waitFor(ws, (d) => d.type === "objectPlaced");
+  assert.equal(first.object.top, 1.0);
+
+  await new Promise((r) => setTimeout(r, 1100)); // espera o intervalo entre itens (1 s)
+  ws.send(JSON.stringify({ type: "place", item: "caixa", x: 1.1, z: 1 }));
+  const second = await waitFor(ws, (d) => d.type === "objectPlaced" && d.object.id !== first.object.id);
+  assert.equal(second.object.top, 2.0, "a 2ª caixa empilha em cima da 1ª");
+
+  await new Promise((r) => setTimeout(r, 1100));
+  ws.send(JSON.stringify({ type: "place", item: "caixa", x: 5, z: 5 }));
+  const third = await waitFor(ws, (d) => d.type === "objectPlaced" && d.object.id !== second.object.id);
+  assert.equal(third.object.top, 1.0, "caixa longe das outras começa no chão");
+
+  ws.close();
+  if (game.timer) clearInterval(game.timer);
+  if (game.snapshotTimer) clearInterval(game.snapshotTimer);
+});
+
 test("servidor: entra como convidado, joga, compra e vira de mapa", async () => {
   // server.js já escuta na porta 0 (aleatória) ao ser carregado
   await new Promise((r) => setTimeout(r, 100));

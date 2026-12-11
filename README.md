@@ -31,13 +31,20 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 
 A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
 
+## Novidades da v4 — mapas mais difíceis e 3D mais realista
+
+- **Dificuldade progressiva:** o mapa 1 é o mais fácil e o 5 o mais difícil. Todos os mapas continuam possíveis de completar (cenouras + toca), com a ajuda do xamã onde a regra já exige.
+- **3D mais realista:** luz do sol e sombras (o coelho, as árvores e as pedras projetam sombra no chão), luz diferente em cada mapa (o Mar de Lava é quente e alaranjado, a Lua Leve é fria e escura), texturas de madeira, pedra e terra desenhadas no jogo, pedras com faces (não mais bolas lisas) e árvores com frutinhas.
+- **Plano de fundo ilustrado por mapa:** um cenário desenhado fixo atrás da área de jogo — céu com vulcões no Mar de Lava, nuvens e ilhas flutuantes nas Ilhas, céu noturno com lua grande na Lua Leve, penhasco com pinheiros na Toca no Alto e floresta no Labirinto. O fundo fica PARADO, só os coelhos se movem.
+- **Caixas do xamã empilham de verdade:** uma caixa colocada em cima de outra sobe 1,0 — é assim que se constrói a escada até a toca do mapa 4 (2 caixas + pulo = 3,45, alcança o platô de 3,3).
+
 | Mapa | Nome | Toca | Como passar |
 |---|---|---|---|
-| 1 | Mar de Lava | (-7, -7) no chão | Pule de pedra em pedra sobre a lava (ou peça uma tábua ao xamã). Quem toca na lava se queima: perde a cenoura e volta ao início. |
-| 2 | Ilhas no Céu | (8, -8) no alto (alt. 2) | Pule de plataforma em plataforma; cuidado com os buracos. Dá para chegar pulando, com caixa do xamã ou voando com asas. |
-| 3 | Lua Leve | (-8, 0) no chão | Gravidade leve: pulos gigantes. Dá para fazer sozinho, sem xamã. |
-| 4 | Toca no Alto | (0, -7.5) no alto (alt. 3) | Dá para andar e pegar cenouras, mas a toca só é alcançável com a ajuda do xamã (2 caixas empilhadas ou balão). Pulo e asas não alcançam. |
-| 5 | Labirinto Verde | (-8, 8) no chão | Ache o caminho pelos corredores até a cenoura e a toca. |
+| 1 | Mar de Lava | (-7, -7) no chão | Lago de lava bem mais largo (11) com 5 pedras pequenas em diagonal a 45° — pule de pedra em pedra (ou peça uma tábua ao xamã). Quem toca na lava se queima: perde a cenoura e volta ao início. |
+| 2 | Ilhas no Céu | (8, -8) no alto (alt. 2,4) | Plataformas menores (2,4) em cadeia subindo: 0,6 → 1,2 → 1,8 → 2,4. Vãos maiores e mais altura. Dá para chegar pulando, com caixa do xamã ou voando com asas. |
+| 3 | Lua Leve | (-8, 0) no chão | Gravidade leve: pulos gigantes. Agora com 7 crateras e menos área segura. Dá para fazer sozinho, sem xamã. |
+| 4 | Toca no Alto | (0, -7,5) no alto (alt. 3,3) | Platô mais alto e mais estreito. A toca só é alcançável com a ajuda do xamã: 2 caixas empilhadas + pulo, ou balão + pulo. Pulo e asas não alcançam. |
+| 5 | Labirinto Verde | (-8, 8) no chão | Labirinto maior, com mais paredes, 4 becos sem saída e caminho bem mais longo (60 unidades do início até a toca, passando pelas 2 cenouras). |
 
 Prévias dos mapas (vistas de cima, desenhadas a partir dos dados reais do jogo): `previews/mapa-1-mar-de-lava.png` … `previews/mapa-5-labirinto-verde.png`. Para gerar de novo: `node -e "require('fs').writeFileSync('scripts/maps.json', JSON.stringify(require('./server/maps.js').MAPS))" && python3 scripts/render-maps.py`.
 

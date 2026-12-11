@@ -54,8 +54,23 @@ function initThree() {
   updateCamera(0);
   const light = new THREE.DirectionalLight(0xffffff, 1.1);
   light.position.set(10, 15, 10);
+  // Sombras: um mapa de sombra 1024 cobrindo o mapa inteiro (±13).
+  light.castShadow = true;
+  light.shadow.mapSize.set(1024, 1024);
+  light.shadow.camera.left = -13;
+  light.shadow.camera.right = 13;
+  light.shadow.camera.top = 13;
+  light.shadow.camera.bottom = -13;
+  light.shadow.camera.near = 1;
+  light.shadow.camera.far = 40;
+  light.shadow.bias = -0.0005;
+  Game.sunLight = light;
   Game.scene.add(light);
-  Game.scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  const amb = new THREE.AmbientLight(0xffffff, 0.5);
+  Game.ambientLight = amb;
+  Game.scene.add(amb);
+  Game.renderer.shadowMap.enabled = true;
+  Game.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   window.addEventListener("resize", () => {
     Game.camera.aspect = window.innerWidth / window.innerHeight;
     Game.camera.updateProjectionMatrix();
@@ -183,6 +198,9 @@ function loadMap(map) {
   if (Game.mapGroup) Game.scene.remove(Game.mapGroup);
   Game.mapGroup = buildMapGroup(map);
   Game.scene.add(Game.mapGroup);
+  // o céu de fundo e a luz seguem o mapa (antes ficava o céu do mapa 1)
+  Game.scene.background = new THREE.Color(map.skyColor);
+  applyMapLighting(map);
   Game.wallMeshes = Game.mapGroup.userData.wallMeshes || [];
   Game.lavaMeshes = Game.mapGroup.userData.lavaMeshes || [];
   Game.cloudMeshes = Game.mapGroup.userData.clouds || [];
@@ -191,6 +209,18 @@ function loadMap(map) {
   Game.carrots.clear();
   for (const o of Game.shamanObjects.values()) Game.scene.remove(o.mesh);
   Game.shamanObjects.clear();
+}
+
+// Luz do sol e luz ambiente de cada mapa (cor/intensidade vêm de
+// server/maps.js — a Lua Leve é fria e escura, o Mar de Lava é quente).
+function applyMapLighting(map) {
+  if (!Game.sunLight || !Game.ambientLight) return;
+  const sun = map.sun || { color: "#ffffff", intensity: 1.1 };
+  const amb = map.ambient || { color: "#ffffff", intensity: 0.5 };
+  Game.sunLight.color.set(sun.color);
+  Game.sunLight.intensity = sun.intensity;
+  Game.ambientLight.color.set(amb.color);
+  Game.ambientLight.intensity = amb.intensity;
 }
 
 function syncCarrots(carrots) {

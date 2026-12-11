@@ -1,23 +1,27 @@
-// Toca do Coelho — definição dos 5 mapas.
+// Toca do Coelho — definição dos 5 mapas (v4: mais difíceis, com
+// dificuldade progressiva — o mapa 1 é o mais fácil e o 5, o mais difícil).
 // Mundo 20 x 20 (x e z de -9.5 a 9.5). O fundo de cada mapa é FIXO (não rola);
 // só os coelhos se movem. A toca fica numa posição DIFERENTE em cada mapa.
 // Coordenadas: spawn = onde o coelho nasce; hole = {x, z, y} (y = altura do topo
 // onde fica a entrada da toca; y 0 = no chão).
 // gravity: 22 = normal, 8 = lua leve (mapa 3).
 // lava: retângulos que queimam (quem toca perde a cenoura e volta ao spawn).
-// pits: buracos no chão (quem cai volta ao spawn e perde a cenoura).
+// pits: buracos no chão (só visuais — o coelho anda por cima).
 // platforms: caixas sólidas {x, z, w, d, top} — dá para andar em cima.
 // walls: paredes que bloqueiam o caminho {x, z, w, d} (labirinto).
 // obstacles: círculos que bloqueiam {x, z, r} (pedras, árvores).
+// sun/ambient: luz de cada mapa (sol quente na lava, luar frio na lua...).
 
 const MAPS = [
   {
     id: 1,
     name: "Mar de Lava",
-    subtitle: "Atravesse a lava pulando nas pedras — ou peça ajuda ao xamã",
+    subtitle: "Atravesse o lago de lava pulando nas pedrinhas — ou peça ajuda ao xamã",
     background: "#2b1a12",
     floorColor: "#5a3a28",
     skyColor: "#ff7b2f",
+    sun: { color: 0xffd9a0, intensity: 1.25 },
+    ambient: { color: 0xff9a66, intensity: 0.4 },
     gravity: 22,
     spawn: { x: 0, z: 8 },
     hole: { x: -7, z: -7, y: 0 },
@@ -27,23 +31,32 @@ const MAPS = [
       { x: 0, z: 6, y: 0.35 },
     ],
     lava: [
-      // faixa de lava no meio do mapa, com pedras para pular
-      { x: -9.5, z: -2, w: 19, d: 4 },
+      // lago de lava largo no meio do mapa: não dá para atravessar num pulo só
+      { x: -9.5, z: -5.5, w: 19, d: 11 },
+      // poças de lava perto da toca, nos cantos do norte
+      { x: -9.5, z: -9.5, w: 5, d: 2 },
+      { x: 4.5, z: -9.5, w: 5, d: 2 },
     ],
     platforms: [
-      // pedras seguras sobre a lava (topo y = 0.2)
-      { x: -6, z: 0, w: 2, d: 2, top: 0.2 },
-      { x: -2, z: 0, w: 2, d: 2, top: 0.2 },
-      { x: 2, z: 0, w: 2, d: 2, top: 0.2 },
-      { x: 6, z: 0, w: 2, d: 2, top: 0.2 },
+      // pedrinhas em diagonal sobre o lago (1,4 x 1,4, topo y = 0.2):
+      // os pulos são a 45° (passo 2,2 em x e z), uma das 8 direções que
+      // o jogador consegue segurar no teclado — o zigue-zague 3,-2 da
+      // v4 inicial pedia 57° e o coelho errava a pedra (rodada 4)
+      { x: -7, z: 4.2, w: 1.4, d: 1.4, top: 0.2 },
+      { x: -4.8, z: 2, w: 1.4, d: 1.4, top: 0.2 },
+      { x: -2.6, z: -0.2, w: 1.4, d: 1.4, top: 0.2 },
+      { x: -0.4, z: -2.4, w: 1.4, d: 1.4, top: 0.2 },
+      { x: 1.8, z: -4.6, w: 1.4, d: 1.4, top: 0.2 },
     ],
     pits: [],
     walls: [],
     obstacles: [
-      { x: -8, z: 4, r: 1, kind: "pedra" },
-      { x: 8, z: 4, r: 1, kind: "pedra" },
+      { x: -8.5, z: 8, r: 1, kind: "pedra" },
+      { x: 8.5, z: 8, r: 1, kind: "pedra" },
+      { x: -1, z: -8.7, r: 1, kind: "pedra" },
+      { x: 3, z: -8, r: 1, kind: "pedra" },
     ],
-    tip: "Pule de pedra em pedra (WASD + ESPAÇO) ou peça uma tábua ao xamã para atravessar a lava.",
+    tip: "Pule de pedrinha em pedrinha na diagonal (WASD + ESPAÇO) ou peça uma tábua ao xamã para atravessar a lava.",
   },
   {
     id: 2,
@@ -52,38 +65,46 @@ const MAPS = [
     background: "#8ecae6",
     floorColor: "#7fb069",
     skyColor: "#aee3ff",
+    sun: { color: 0xffffff, intensity: 1.35 },
+    ambient: { color: 0xffffff, intensity: 0.6 },
     gravity: 22,
     spawn: { x: 0, z: 8 },
-    hole: { x: 8, z: -8, y: 2.0 },
+    hole: { x: 8, z: -8, y: 2.4 },
     carrots: [
       { x: -6, z: 6, y: 0.35 },
-      { x: 0, z: 0, y: 1.35 },
-      { x: 4, z: -4, y: 1.85 },
+      { x: -1, z: 1, y: 1.55 },
+      { x: 2.5, z: -2.5, y: 2.15 },
     ],
     lava: [],
     platforms: [
-      { x: -4, z: 4, w: 3, d: 3, top: 0.5 },
-      { x: 0, z: 0, w: 3, d: 3, top: 1.0 },
-      { x: 4, z: -4, w: 3, d: 3, top: 1.5 },
-      { x: 8, z: -8, w: 3, d: 3, top: 2.0 },
+      // ilhas menores (2,4 x 2,4) e mais altas, em escada até a toca
+      { x: -4.5, z: 4.5, w: 2.4, d: 2.4, top: 0.6 },
+      { x: -1, z: 1, w: 2.4, d: 2.4, top: 1.2 },
+      { x: 2.5, z: -2.5, w: 2.4, d: 2.4, top: 1.8 },
+      { x: 6, z: -6, w: 2.4, d: 2.4, top: 2.4 },
+      { x: 8, z: -8, w: 2.2, d: 2.2, top: 2.4 },
     ],
     pits: [
-      // buracos no chão: cair aqui volta ao spawn
+      // buracos no chão: cair aqui volta ao spawn (só visuais por enquanto)
       { x: -9.5, z: -9.5, w: 6, d: 4 },
       { x: 3.5, z: -9.5, w: 6, d: 4 },
       { x: -9.5, z: 2, w: 2.5, d: 4 },
+      { x: 5.5, z: 2, w: 4, d: 3 },
+      { x: -9.5, z: 5.5, w: 3, d: 4 },
     ],
     walls: [],
     obstacles: [],
-    tip: "Pule de ilha em ilha. A toca fica na ilha mais alta — dá para chegar pulando, com uma caixa do xamã ou voando com asas.",
+    tip: "Pule de ilha em ilha — as ilhas são menores agora. A toca fica na ilha mais alta: dá para chegar pulando, com uma caixa do xamã ou voando com asas.",
   },
   {
     id: 3,
     name: "Lua Leve",
-    subtitle: "Gravidade leve: pulos gigantes — dá para fazer sozinho",
+    subtitle: "Gravidade leve: pulos gigantes — desvie das crateras",
     background: "#1b2a4a",
     floorColor: "#9aa5b1",
     skyColor: "#cdd7ff",
+    sun: { color: 0xbfd0ff, intensity: 0.85 },
+    ambient: { color: 0x8899bb, intensity: 0.4 },
     gravity: 8,
     spawn: { x: 0, z: 8 },
     hole: { x: -8, z: 0, y: 0 },
@@ -95,14 +116,20 @@ const MAPS = [
     lava: [],
     platforms: [
       { x: 0, z: -4, w: 3, d: 3, top: 1.5 },
+      { x: 0, z: 0, w: 2, d: 2, top: 1.0 },
     ],
     pits: [],
     walls: [],
     obstacles: [
       { x: -5, z: 2, r: 1.2, kind: "cratera" },
       { x: 5, z: 2, r: 1.2, kind: "cratera" },
+      { x: -2, z: -3, r: 1.3, kind: "cratera" },
+      { x: 2, z: -3, r: 1.3, kind: "cratera" },
+      { x: -5, z: -5, r: 1.2, kind: "cratera" },
+      { x: 5, z: -5, r: 1.2, kind: "cratera" },
+      { x: 0, z: 4, r: 1.4, kind: "cratera" },
     ],
-    tip: "Gravidade leve: segure o pulo e flutue. Ninguém precisa do xamã aqui — é só pular alto.",
+    tip: "Gravidade leve: segure o pulo e flutue. Desvie das crateras — elas bloqueiam o caminho. Ninguém precisa do xamã aqui — é só pular alto.",
   },
   {
     id: 4,
@@ -111,28 +138,37 @@ const MAPS = [
     background: "#3d5a80",
     floorColor: "#6a994e",
     skyColor: "#bde0fe",
+    sun: { color: 0xfff2cc, intensity: 1.2 },
+    ambient: { color: 0xffffff, intensity: 0.5 },
     gravity: 22,
     spawn: { x: 0, z: 8 },
-    // A toca fica num platô alto (topo 3.0): pulo normal (1,45) não alcança,
-    // nem asas (voo até 2,5). Só com caixas empilhadas ou balão do xamã.
-    hole: { x: 0, z: -7.5, y: 3.0 },
+    // A toca fica num platô mais alto (topo 3.3): pulo normal (1,45) não
+    // alcança, nem asas (voo até 2,5). Só com caixas empilhadas do xamã
+    // (2 caixas = 2,0 + pulo 1,45 = 3,45) ou balão (2,2 + pulo = 3,65).
+    hole: { x: 0, z: -7.5, y: 3.3 },
     carrots: [
       { x: -6, z: 6, y: 0.35 },
       { x: 6, z: 6, y: 0.35 },
-      { x: 0, z: 2, y: 0.35 },
+      { x: 0, z: 2, y: 1.35 },
     ],
     lava: [],
     platforms: [
-      // platô alto da toca (não dá para subir pulando)
-      { x: 0, z: -7.5, w: 4, d: 4, top: 3.0 },
+      // platô mais alto e mais estreito da toca (não dá para subir pulando)
+      { x: 0, z: -7.5, w: 3.4, d: 3.4, top: 3.3 },
+      // pedrinha com a cenoura do meio (precisa pular para pegar)
+      { x: 0, z: 2, w: 2, d: 2, top: 1.0 },
     ],
-    pits: [],
+    pits: [
+      // buracos nas laterais do caminho até o platô (só visuais)
+      { x: -9.5, z: -6, w: 3.5, d: 4 },
+      { x: 6, z: -6, w: 3.5, d: 4 },
+    ],
     walls: [],
     obstacles: [
-      { x: -8, z: -4, r: 1, kind: "pedra" },
-      { x: 8, z: -4, r: 1, kind: "pedra" },
+      { x: -3, z: 0, r: 1, kind: "pedra" },
+      { x: 3, z: -2, r: 1, kind: "pedra" },
     ],
-    tip: "Dá para andar e pegar cenouras, mas a toca fica lá em cima. Só o xamã constrói o caminho: empilhe 2 caixas ou suba num balão dele.",
+    tip: "Dá para andar e pegar cenouras, mas a toca fica lá em cima. Só o xamã constrói o caminho: empilhe 2 caixas no mesmo lugar ou suba num balão dele.",
   },
   {
     id: 5,
@@ -141,6 +177,8 @@ const MAPS = [
     background: "#14532d",
     floorColor: "#a7c957",
     skyColor: "#d8f3dc",
+    sun: { color: 0xffffff, intensity: 1.25 },
+    ambient: { color: 0xe8f5d8, intensity: 0.55 },
     gravity: 22,
     spawn: { x: 7, z: 8 },
     hole: { x: -8, z: 8, y: 0 },
@@ -157,17 +195,33 @@ const MAPS = [
       { x: -9.5, z: 8.9, w: 19, d: 0.6 },
       { x: -9.5, z: -9.5, w: 0.6, d: 19 },
       { x: 8.9, z: -9.5, w: 0.6, d: 19 },
-      // paredes internas (com passagens)
-      { x: -5, z: -9.5, w: 0.6, d: 3.5 },
-      { x: -5, z: -3, w: 0.6, d: 5 },
-      { x: 0, z: -2, w: 0.6, d: 11.5 },
-      { x: 5, z: -9.5, w: 0.6, d: 1.5 },
-      { x: 5, z: -6, w: 0.6, d: 8 },
-      { x: -9.5, z: -5, w: 2.5, d: 0.6 },
-      { x: -4, z: -5, w: 4, d: 0.6 },
+      // divisórias verticais (com passagens)
+      { x: -5.3, z: -9.5, w: 0.6, d: 3 },
+      { x: -5.3, z: -3, w: 0.6, d: 4 },
+      { x: -5.3, z: 4, w: 0.6, d: 5.5 },
+      { x: -0.3, z: -9.5, w: 0.6, d: 2.5 },
+      { x: -0.3, z: -4, w: 0.6, d: 4 },
+      { x: -0.3, z: 3, w: 0.6, d: 6.5 },
+      { x: 4.7, z: -9.5, w: 0.6, d: 4.5 },
+      { x: 4.7, z: -2, w: 0.6, d: 5 },
+      { x: 4.7, z: 7, w: 0.6, d: 2.5 },
+      // divisórias horizontais (com passagens)
+      { x: -9.5, z: -5.3, w: 3.5, d: 0.6 },
+      { x: -2, z: -5.3, w: 5, d: 0.6 },
+      { x: -9.5, z: -0.3, w: 1.5, d: 0.6 },
+      { x: -4, z: -0.3, w: 5, d: 0.6 },
+      { x: 5, z: -0.3, w: 4.5, d: 0.6 },
+      { x: -9.5, z: 4.7, w: 2.5, d: 0.6 },
+      { x: -2, z: 4.7, w: 5, d: 0.6 },
+      { x: 6, z: 4.7, w: 3.5, d: 0.6 },
+      // becos sem saída (o labirinto tem que enganar)
+      { x: -9.5, z: -7.8, w: 2.0, d: 0.6 },
+      { x: 2.2, z: -0.3, w: 0.6, d: 2.8 },
+      { x: 6, z: 2, w: 2.5, d: 0.6 },
+      { x: -7.8, z: -0.3, w: 0.6, d: 2.8 },
     ],
     obstacles: [],
-    tip: "Siga pelos corredores: a cenoura do fundo fica no canto noroeste e a toca no canto sudoeste.",
+    tip: "Siga pelos corredores: a cenoura do fundo fica no canto nordeste, a outra no noroeste e a toca no sudoeste. Cuidado com os becos sem saída!",
   },
 ];
 
