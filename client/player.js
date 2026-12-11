@@ -256,5 +256,9 @@ function buildRabbit(appearance, isShaman) {
     if (o.isMesh && !(o.material && o.material.transparent)) o.castShadow = true;
   });
 
+  // escala base (1, ou 1,35 no xamã): a dança e o canto pulsam em volta
+  // dela sem deixar o coelho maior ou menor para sempre (v7, emotes).
+  group.userData.baseScale = isShaman ? 1.35 : 1;
+
   return { group, animated };
 }

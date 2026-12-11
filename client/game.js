@@ -15,7 +15,7 @@ const Game = {
   enteredHole: false, // já entrei na toca neste mapa (conta uma só vez)
   carriedCarrot: null,
   carrots: new Map(), // id -> {mesh, data}
-  remotes: new Map(), // nickname -> {group, animated, x, y, z, tx, ty, tz}
+  remotes: new Map(), // nickname -> {group, animated, x, y, z, tx, ty, tz, emote, isShaman}
   shamanObjects: new Map(), // id -> {mesh, data}
   isShaman: false,
   selectedShamanItem: "tabua",
@@ -38,6 +38,12 @@ const Game = {
   music: null, // áudio da música de fundo (v6)
   musicMuted: false, // botão 🔊/🔇 no HUD; a escolha fica guardada
   musicFailed: false, // o MP3 não carregou: o jogo segue sem música
+  phase: "lobby", // lobby | playing | intermission | lounge
+  myEmote: null, // {kind, until} — minha dança/canto/emoticon (v7)
+  floaters: [], // emoticons e notinhas flutuando em cima das cabeças (v7)
+  screenVideoId: null, // vídeo do YouTube no telão do lounge (v7)
+  telaoHidden: false, // fechei o telão só para mim (não para os outros)
+  readyMe: false, // já cliquei em "Pronto!" no lounge (v7)
 };
 
 // A escolha de som guardada no navegador (ligado é o padrão).
@@ -186,6 +192,12 @@ function refreshPreview(appearance) {
 }
 
 function enterGame(map, appearance) {
+  setupGameScene(map, appearance);
+}
+
+// Monta a cena 3D e entra no jogo (partida ou lounge): câmera, luz,
+// coelho, HUD e controles. Usado pelo enterGame e pelo enterLounge.
+function setupGameScene(map, appearance) {
   Game.previewMode = false;
   initThree();
   Game.map = map;
@@ -211,6 +223,79 @@ function enterGame(map, appearance) {
   bindTouch();
   Game.clock = new THREE.Clock();
   requestAnimationFrame(animate);
+}
+
+// ---------- lounge (v7) ----------
+// Entra no lounge: a salinha depois do último mapa, com o vencedor, o
+// chat, o telão e os emotes. Pode acontecer no meio da partida (o último
+// mapa acabou) ou ao entrar no jogo (a sala já estava no lounge).
+function enterLounge(data) {
+  Game.phase = "lounge";
+  Game.isShaman = false; // no lounge ninguém é xamã (o menu some)
+  Game.telaoHidden = false;
+  Game.readyMe = false;
+  if (!Game.joined) {
+    // Entrei direto no lounge (a sala já estava descansando).
+    setupGameScene(data.map, Game.myAppearance || {});
+    // Nasce junto com os outros, em roda no tapete (o servidor já
+    // espalhou as posições; a primeira atualização de estado ajusta).
+    Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true };
+    Game.myRabbit.position.set(Game.pos.x, 0, Game.pos.z);
+    Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
+  } else {
+    // A partida acabou e todo mundo foi para o lounge.
+    Game.map = data.map;
+    loadMap(data.map);
+    Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true };
+    Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
+    dropCarriedCarrot();
+    Game.hasCarrot = false;
+    Game.takenCarrots = new Set();
+    Game.pickedThisMap = 0;
+    Game.enteredHole = false;
+    rebuildMyRabbit(); // tira o visual de xamã (no lounge ninguém é xamã)
+  }
+  // O placar de fim de mapa some: o lounge mostra o placar final.
+  document.getElementById("scoreboard").style.display = "none";
+  document.getElementById("lounge").style.display = "block";
+  document.getElementById("chatLog").innerHTML = "";
+  updateLoungePanel(data.scoreboard || [], data.winner, data.countdown);
+  updateShamanMenu();
+  updateHud({ lounge: true, loungeTimeLeft: data.countdown });
+  if (data.screenVideoId) setScreen(data.screenVideoId, data.screenBy);
+  toast(`Fim de jogo! Campeão: ${data.winner || "—"} — bem-vindo ao lounge!`);
+}
+
+// Preenche o painel do lounge: vencedor, placar final e contagem.
+function updateLoungePanel(board, winner, countdown) {
+  const w = document.getElementById("loungeWinner");
+  if (w) w.textContent = winner ? `🏆 Vencedor da partida: ${winner}!` : "Fim de jogo!";
+  const b = document.getElementById("loungeBoard");
+  if (b) {
+    let html = `<table><tr><th>#</th><th>Coelho</th><th>Pontos</th><th>Média</th><th>Cenouras</th></tr>`;
+    for (const row of board || []) {
+      const medal = row.posicao === 1 ? "👑 " : "";
+      html += `<tr class="${row.posicao === 1 ? "leader" : ""}"><td>${row.posicao}º</td><td>${medal}${row.nickname}</td><td>${row.pontos}</td><td>${row.media}</td><td>${row.cenouras}</td></tr>`;
+    }
+    html += `</table>`;
+    b.innerHTML = html;
+  }
+  updateLoungeCountdown(countdown);
+  updateReadyButton();
+}
+
+function updateLoungeCountdown(seconds) {
+  const el = document.getElementById("loungeCountdown");
+  if (el && seconds !== undefined && seconds !== null) {
+    el.textContent = `Próxima partida em ${seconds}s — ou quando todos clicarem em "Pronto!".`;
+  }
+}
+
+function updateReadyButton() {
+  const btn = document.getElementById("btnReady");
+  if (!btn) return;
+  btn.textContent = Game.readyMe ? "✅ Pronto! (clique para cancelar)" : "✅ Pronto!";
+  btn.classList.toggle("ready", Game.readyMe);
 }
 
 function loadMap(map) {
@@ -351,7 +436,9 @@ function solidBoxes() {
   for (const o of Game.shamanObjects.values()) {
     if (o.data.item === "tabua") list.push({ x: o.data.x, z: o.data.z, w: 3, d: 0.8, bottom: o.data.bottom || 0, top: o.data.top });
     else if (o.data.item === "caixa") list.push({ x: o.data.x, z: o.data.z, w: 1, d: 1, bottom: o.data.bottom || 0, top: o.data.top });
-    else if (o.data.item === "trampolim") list.push({ x: o.data.x, z: o.data.z, w: 1.2, d: 1.2, bottom: 0, top: 0.3 });
+    // Trampolim (v7): empilha como as outras — o vão sólido é o da altura
+    // onde ele foi colocado (bottom/top do servidor), não o do chão.
+    else if (o.data.item === "trampolim") list.push({ x: o.data.x, z: o.data.z, w: 1.2, d: 1.2, bottom: o.data.bottom || 0, top: o.data.top });
   }
   return list;
 }
@@ -368,6 +455,9 @@ function allPlatforms() {
 
 function bindKeys() {
   document.addEventListener("keydown", (e) => {
+    // Digitando no chat ou no telão: as teclas são texto, não comando do
+    // jogo (sem isso, escrever "w" no chat andava o coelho e ESPAÇO pulava).
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     const k = e.key.toLowerCase();
     Game.keys[k] = true;
     if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
@@ -386,6 +476,7 @@ function bindKeys() {
     }
   });
   document.addEventListener("keyup", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     const k = e.key.toLowerCase();
     Game.keys[k] = false;
     if (k === " ") Game.keys._spaceHeld = false;
@@ -604,7 +695,8 @@ function animate() {
   }
 
   // virar o coelho para onde anda + balanço das asas
-  if (len > 0) {
+  // (dançando, ele gira sozinho — não vira para onde anda)
+  if (len > 0 && !emoteActive(Game.myEmote)) {
     Game.myRabbit.rotation.y = Math.atan2(dx, dz);
   }
   if (Game.myAnimated && Game.myAnimated.wings) {
@@ -612,6 +704,9 @@ function animate() {
     Game.myAnimated.wings.left.rotation.z = -0.35 - flap;
     Game.myAnimated.wings.right.rotation.z = 0.35 + flap;
   }
+  // emotes (v7): dança e canto animam o meu coelho e os dos outros
+  applyEmoteVisual(Game.myRabbit, Game.myEmote);
+  for (const r of Game.remotes.values()) applyEmoteVisual(r.group, r.emote);
   Game.myRabbit.position.set(Game.pos.x, Game.pos.y, Game.pos.z);
 
   // balanço das cenouras no chão
@@ -629,6 +724,8 @@ function animate() {
   // a câmera segue o coelho e nada pode escondê-lo atrás de parede
   updateCamera(dt);
   updateOccluders();
+  // emoticons e notinhas flutuando em cima das cabeças (v7)
+  updateFloaters();
 
   // envia posição (10x por segundo)
   if (now - Game.lastMoveSent > 100) {
@@ -673,9 +770,17 @@ function handleServerMessage(data) {
     if (data.appearance) window._myAppearance = data.appearance;
     if (data.owned && typeof window.syncShopSave === "function") window.syncShopSave(data.owned, data.appearance);
     Game.myAppearance = window._myAppearance || {};
+    // Entrei no meio do lounge: vou direto para a salinha, não para o mapa.
+    if (data.phase === "lounge" && data.lounge) {
+      Game.phase = "lounge";
+      enterLounge({ map: data.map, winner: data.lounge.winner, scoreboard: data.lounge.scoreboard, countdown: data.lounge.countdown, screenVideoId: data.lounge.screenVideoId, screenBy: data.lounge.screenBy });
+      if (data.myCarrots !== undefined && data.myCarrots !== null) updateMyScore(null, data.myCarrots);
+      toast("Você entrou no lounge! A próxima partida começa já já.");
+      return;
+    }
     enterGame(data.map, Game.myAppearance);
     syncCarrots(data.carrots || []);
-    updateHud({ mapIndex: data.mapIndex, timeLeft: 60 });
+    updateHud({ mapIndex: data.mapIndex, timeLeft: data.timeLeft || 120 });
     if (data.myCarrots !== undefined && data.myCarrots !== null) updateMyScore(null, data.myCarrots);
     toast(data.shaman === data.nickname ? "Você é o XAMÃ deste mapa! Ajude os outros coelhos." : data.shaman ? `Xamã deste mapa: ${data.shaman}` : "Você é o primeiro coelho! O jogo começa já já.");
     return;
@@ -683,6 +788,7 @@ function handleServerMessage(data) {
   if (!Game.joined) return;
 
   if (data.type === "mapStart") {
+    Game.phase = "playing";
     Game.map = data.map;
     Game.isShaman = data.shaman === Game.myNick;
     rebuildMyRabbit();
@@ -695,16 +801,33 @@ function handleServerMessage(data) {
     Game.pickedThisMap = 0;
     Game.enteredHole = false;
     dropCarriedCarrot();
+    // A partida (re)começou: o lounge e o telão somem, o chat esvazia.
+    document.getElementById("lounge").style.display = "none";
+    hideScreen();
+    Game.readyMe = false;
+    updateReadyButton();
     updateHud({ mapIndex: data.mapIndex, timeLeft: data.timeLeft });
     showBanner(`Mapa ${data.mapIndex + 1}: ${data.map.name} — ${data.map.tip}`);
     toast(data.shaman === Game.myNick ? "Você é o XAMÃ! Use as teclas 1-4 e clique no chão." : `Xamã: ${data.shaman}`);
     updateShamanMenu();
     return;
   }
+  if (data.type === "lounge") {
+    enterLounge(data);
+    return;
+  }
   if (data.type === "state") {
+    Game.phase = data.phase || Game.phase;
     syncCarrots(data.carrots || []);
     syncObjects(data.objects || []);
-    updateHud({ mapIndex: data.mapIndex, timeLeft: data.timeLeft, finishCountdown: data.finishCountdown });
+    if (data.phase === "lounge") {
+      // No lounge, o HUD mostra a contagem até a próxima partida.
+      updateHud({ lounge: true, loungeTimeLeft: data.loungeTimeLeft });
+      updateLoungeCountdown(data.loungeTimeLeft);
+      Game.readyList = data.ready || [];
+    } else {
+      updateHud({ mapIndex: data.mapIndex, timeLeft: data.timeLeft, finishCountdown: data.finishCountdown });
+    }
     // jogadores remotos
     const seen = new Set();
     for (const p of data.players) {
@@ -717,9 +840,25 @@ function handleServerMessage(data) {
       let r = Game.remotes.get(p.nickname);
       if (!r) {
         const built = buildRabbit(p.appearance || {}, p.isShaman);
-        r = { group: built.group, animated: built.animated, x: p.x, y: p.y, z: p.z };
+        // emote: {kind, until} — dança/canto/emoticon dele (v7)
+        r = { group: built.group, animated: built.animated, x: p.x, y: p.y, z: p.z, emote: null, isShaman: p.isShaman };
         Game.scene.add(built.group);
         Game.remotes.set(p.nickname, r);
+      } else if (r.isShaman !== p.isShaman) {
+        // O xamã mudou (virou xamã ou deixou de ser — no lounge, ninguém
+        // é xamã): o coelho do outro jogador precisa trocar o visual,
+        // senão o chapéu do xamã ficava para sempre, mesmo sem ele ser
+        // mais o xamã. Igual ao rebuildMyRabbit do coelho local.
+        const old = r.group;
+        const built = buildRabbit(p.appearance || {}, p.isShaman);
+        built.group.position.copy(old.position);
+        built.group.rotation.y = old.rotation.y;
+        Game.scene.remove(old);
+        if (r.carrotMesh) built.group.add(r.carrotMesh); // a cenourinha das costas vai junto
+        r.group = built.group;
+        r.animated = built.animated;
+        r.isShaman = p.isShaman;
+        Game.scene.add(built.group);
       }
       r.tx = p.x; r.ty = p.y; r.tz = p.z;
       r.group.position.x += (r.tx - r.group.position.x) * 0.3;
@@ -756,8 +895,39 @@ function handleServerMessage(data) {
     return;
   }
   if (data.type === "gameEnd") {
-    showScoreboard(`Fim de jogo! Campeão: ${data.winner}`, data.scoreboard, "Clique em Jogar de novo para recomeçar.");
-    document.getElementById("btnRestart").style.display = "inline-block";
+    // Fim de jogo: o lounge chega logo depois com o vencedor e o placar
+    // final — aqui só avisa. (O botão "Jogar de novo" saiu na v7: no
+    // lounge, todo mundo clica em "Pronto!" para a próxima partida.)
+    toast(`Fim de jogo! Campeão: ${data.winner || "—"}`);
+    return;
+  }
+  // ---------- lounge (v7): chat, telão, emotes, pronto ----------
+  if (data.type === "chat") {
+    addChatMessage(data.nickname, data.text);
+    return;
+  }
+  if (data.type === "chatResult") {
+    if (!data.ok) toast(data.reason || "Não consegui mandar a mensagem.");
+    return;
+  }
+  if (data.type === "screen") {
+    if (data.videoId) setScreen(data.videoId, data.by);
+    else hideScreen();
+    return;
+  }
+  if (data.type === "screenResult") {
+    const el = document.getElementById("screenMsg");
+    if (el) el.textContent = data.ok ? "" : (data.reason || "Não consegui tocar esse link.");
+    if (!data.ok) toast(data.reason || "Não consegui tocar esse link.");
+    return;
+  }
+  if (data.type === "emote") {
+    applyEmote(data.nickname, data.kind, data.emoji);
+    return;
+  }
+  if (data.type === "readyUpdate") {
+    Game.readyList = data.ready || [];
+    updateReadyButton();
     return;
   }
   if (data.type === "buyResult" || data.type === "equipResult") {
@@ -807,6 +977,13 @@ function rebuildMyRabbit() {
 
 // ---------- HUD ----------
 function updateHud(info) {
+  if (info.lounge) {
+    document.getElementById("hudMap").textContent = `🛋️ Lounge`;
+    if (info.loungeTimeLeft !== undefined && info.loungeTimeLeft !== null) {
+      document.getElementById("hudTime").textContent = `Próxima partida em ${info.loungeTimeLeft}s`;
+    }
+    return;
+  }
   if (info.mapIndex !== undefined && Game.map) {
     document.getElementById("hudMap").textContent = `Mapa ${info.mapIndex + 1}/4: ${Game.map.name}`;
   }
@@ -879,5 +1056,194 @@ function updateShamanMenu() {
   };
   menu.querySelectorAll("button[data-item]").forEach((b) => {
     b.onclick = () => { Game.selectedShamanItem = b.dataset.item; updateShamanMenu(); };
+  });
+}
+
+// ---------- emotes, chat e telão (v7) ----------
+// Um emote ainda está ativo? Dança, canto e emoticon duram 4 s.
+function emoteActive(emote) {
+  return !!emote && Date.now() < emote.until;
+}
+
+// Aplica a animação do emote no coelho (dança/canto). Quando o emote
+// acaba, volta a escala e a inclinação ao normal — sem isso o coelho
+// ficava torto ou maior para sempre.
+function applyEmoteVisual(group, emote) {
+  if (!group) return;
+  const base = group.userData.baseScale || 1;
+  if (!emoteActive(emote)) {
+    group.scale.setScalar(base);
+    group.rotation.x = 0;
+    return;
+  }
+  const now = Date.now();
+  if (emote.kind === "dance") {
+    group.rotation.y += 0.28; // gira sem parar enquanto dança
+    group.scale.setScalar(base * (1 + 0.08 * Math.sin(now / 120))); // pulinho
+  } else if (emote.kind === "sing") {
+    group.rotation.x = Math.sin(now / 200) * 0.12; // balança cantando
+    group.scale.setScalar(base * 1.03);
+  }
+}
+
+// Mandar um emote (vale no lounge E no jogo — todo mundo vê).
+function sendEmote(kind, emoji) {
+  if (!Game.joined) return;
+  TocaSocket.send({ type: "emote", kind, emoji: emoji || null });
+}
+
+// Chegou um emote de alguém (ou meu, de volta do servidor): marca 4 s
+// de animação e, se for emoticon ou canto, pendura o símbolo em cima da
+// cabeça do coelho (todo mundo vê, inclusive o outro jogador).
+function applyEmote(nickname, kind, emoji) {
+  const until = Date.now() + 4000;
+  if (nickname === Game.myNick) {
+    Game.myEmote = { kind, until };
+  } else {
+    const r = Game.remotes.get(nickname);
+    if (r) r.emote = { kind, until };
+  }
+  if (kind === "emoji" && emoji) addFloater(nickname, emoji, until);
+  if (kind === "sing") addFloater(nickname, "♪", until);
+}
+
+// Emoticon/notinha flutuando em cima da cabeça (div na tela, seguida
+// pela posição 3D do coelho a cada quadro — ver updateFloaters).
+function addFloater(nickname, text, until) {
+  const layer = document.getElementById("floaters");
+  if (!layer) return;
+  const el = document.createElement("div");
+  el.className = "floater";
+  el.textContent = text;
+  layer.appendChild(el);
+  Game.floaters.push({ nick: nickname, el, until });
+}
+
+// A cada quadro: posiciona os emoticons em cima das cabeças e tira os
+// que já acabaram (4 s). Se o coelho saiu da tela, o emoticon some junto.
+function updateFloaters() {
+  if (!Game.floaters.length || !Game.camera) return;
+  const now = Date.now();
+  const v = new THREE.Vector3();
+  for (const f of [...Game.floaters]) {
+    if (now > f.until) {
+      f.el.remove();
+      Game.floaters.splice(Game.floaters.indexOf(f), 1);
+      continue;
+    }
+    const grp = f.nick === Game.myNick ? Game.myRabbit : (Game.remotes.get(f.nick) || {}).group;
+    if (!grp) { f.el.style.display = "none"; continue; }
+    v.set(grp.position.x, grp.position.y + 1.9, grp.position.z).project(Game.camera);
+    if (v.z > 1) { f.el.style.display = "none"; continue; }
+    f.el.style.display = "block";
+    f.el.style.left = ((v.x * 0.5 + 0.5) * window.innerWidth) + "px";
+    f.el.style.top = ((-v.y * 0.5 + 0.5) * window.innerHeight) + "px";
+  }
+}
+
+// ---------- chat do lounge (v7) ----------
+// O texto entra com textContent (nunca innerHTML): ninguém injeta
+// código no chat dos outros. No máximo 50 mensagens na tela.
+function addChatMessage(nickname, text) {
+  const log = document.getElementById("chatLog");
+  if (!log) return;
+  const div = document.createElement("div");
+  div.className = "chatMsg";
+  const who = document.createElement("b");
+  who.textContent = nickname + ": ";
+  const msg = document.createElement("span");
+  msg.textContent = text;
+  div.appendChild(who);
+  div.appendChild(msg);
+  log.appendChild(div);
+  while (log.children.length > 50) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+
+function sendChat() {
+  const input = document.getElementById("chatInput");
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) return;
+  TocaSocket.send({ type: "chat", text });
+  input.value = "";
+}
+
+// ---------- telão do lounge (v7) ----------
+// O vídeo do YouTube aparece num iframe (o telão da tela). O endereço
+// vem do servidor, que já validou o link — o cliente só mostra.
+// Se o navegador bloquear o play automático, o próprio player do
+// YouTube mostra o botão de play no vídeo (ver a dica embaixo do telão).
+function setScreen(videoId, by) {
+  Game.screenVideoId = videoId;
+  Game.telaoHidden = false;
+  const frame = document.getElementById("telaoFrame");
+  const telao = document.getElementById("telao");
+  const title = document.getElementById("telaoTitle");
+  if (!frame || !telao) return;
+  frame.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`;
+  if (title) title.textContent = by ? `📺 Telão — pedido por ${by}` : "📺 Telão";
+  telao.style.display = "block";
+  const msg = document.getElementById("screenMsg");
+  if (msg) msg.textContent = "";
+}
+
+// Para o telão para todo mundo (o servidor avisa os outros).
+function stopScreen() {
+  TocaSocket.send({ type: "screenStop" });
+}
+
+// Esconde o telão (o vídeo para de tocar para mim, mas continua para os
+// outros — o telão volta sozinho quando alguém colocar outro vídeo).
+function hideScreen() {
+  const telao = document.getElementById("telao");
+  const frame = document.getElementById("telaoFrame");
+  if (telao) telao.style.display = "none";
+  if (frame) frame.src = "";
+  Game.screenVideoId = null;
+  Game.telaoHidden = true;
+}
+
+// Liga os botões do lounge (chat, telão, pronto, emotes). Os elementos
+// existem no HTML antes dos scripts — igual ao botão da música.
+if (typeof document !== "undefined") {
+  const btnChat = document.getElementById("btnChatSend");
+  if (btnChat) btnChat.onclick = sendChat;
+  const chatInput = document.getElementById("chatInput");
+  if (chatInput) chatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); sendChat(); }
+    e.stopPropagation(); // a tecla não chega ao jogo (não anda o coelho)
+  });
+  const btnScreen = document.getElementById("btnScreenPlay");
+  if (btnScreen) btnScreen.onclick = () => {
+    const input = document.getElementById("screenInput");
+    if (!input) return;
+    const url = input.value.trim();
+    if (!url) {
+      const msg = document.getElementById("screenMsg");
+      if (msg) msg.textContent = "Cole um link do YouTube primeiro.";
+      return;
+    }
+    TocaSocket.send({ type: "screen", url });
+    input.value = "";
+  };
+  const btnScreenStop = document.getElementById("btnScreenStop");
+  if (btnScreenStop) btnScreenStop.onclick = stopScreen;
+  const btnCloseTelao = document.getElementById("btnCloseTelao");
+  if (btnCloseTelao) btnCloseTelao.onclick = hideScreen;
+  const btnReady = document.getElementById("btnReady");
+  if (btnReady) btnReady.onclick = () => {
+    Game.readyMe = !Game.readyMe;
+    updateReadyButton();
+    TocaSocket.send({ type: "ready" });
+  };
+  const btnEmotes = document.getElementById("btnEmotes");
+  if (btnEmotes) btnEmotes.onclick = () => {
+    const bar = document.getElementById("emoteBar");
+    if (!bar) return;
+    bar.style.display = bar.style.display === "none" ? "flex" : "none";
+  };
+  document.querySelectorAll("#emoteBar [data-emote]").forEach((b) => {
+    b.onclick = () => sendEmote(b.dataset.emote, b.dataset.emoji || null);
   });
 }

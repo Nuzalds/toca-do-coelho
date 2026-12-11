@@ -228,6 +228,39 @@ function buildBackdrop(map) {
     pines(512, "#2d6a4f", 34, 90, 190);
     pines(512, "#1b4332", 30, 60, 130);
     bird(350, 170, 11); bird(700, 200, 10);
+  } else if (map.id === 0) {
+    // Lounge: parede quentinha de sala de estar, com um telão grande no
+    // meio, luzinhas penduradas e quadros — um lugar de descanso.
+    sky("#e76f51", "#f4a261");
+    ctx.fillStyle = "#8b5a2b";
+    ctx.fillRect(0, 380, 1024, 132); // rodapé de madeira
+    // telão grande na parede
+    ctx.fillStyle = "#2b2b2b";
+    ctx.fillRect(312, 90, 400, 230);
+    ctx.fillStyle = "#111";
+    ctx.fillRect(326, 104, 372, 202);
+    ctx.fillStyle = "#3a3a3a";
+    ctx.font = "bold 44px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("📺  TELÃO", 512, 215);
+    // luzinhas penduradas
+    const lightColors = ["#ffd23e", "#ff8fa3", "#7fb069", "#8ecae6"];
+    for (let i = 0; i < 16; i++) {
+      const x = 40 + i * 62;
+      const y = 60 + Math.sin(i * 0.9) * 18;
+      ctx.strokeStyle = "#5b3a1e"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x - 31, 40); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = lightColors[i % lightColors.length];
+      ctx.beginPath(); ctx.arc(x, y + 8, 9, 0, Math.PI * 2); ctx.fill();
+    }
+    // quadros na parede
+    for (const [x, color] of [[120, "#2d9d5f"], [880, "#3a86ff"]]) {
+      ctx.fillStyle = "#6b4423"; ctx.fillRect(x - 55, 140, 110, 90);
+      ctx.fillStyle = color; ctx.fillRect(x - 47, 148, 94, 74);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 40px sans-serif";
+      ctx.fillText("🐰", x, 205);
+    }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -293,7 +326,8 @@ function groundTexture(map) {
   // Caminho de terra do nascimento até as cenouras e a toca (só onde o
   // caminho não cruza lava nem buraco — para não enganar ninguém).
   // No mapa de espinhos não há caminho de terra: o caminho são as ilhas.
-  if (map.id !== 4 && !map.thorns) {
+  // No lounge também não há caminho: lá é descanso, não partida.
+  if (map.id !== 4 && !map.thorns && map.id !== 0) {
     const clear = (x1, z1, x2, z2) => {
       for (let d = 0; d <= 1.001; d += 0.05) {
         const x = x1 + (x2 - x1) * d, z = z1 + (z2 - z1) * d;
@@ -556,6 +590,30 @@ function buildMapGroup(map) {
       crater.position.set(ob.x, 0.07, ob.z);
       crater.receiveShadow = true;
       g.add(crater);
+    } else if (ob.kind === "sofa") {
+      // sofá do lounge: base + encosto + braços (só contornar — o coelho
+      // não atravessa, o obstáculo circular já bloqueia o caminho)
+      const sofaMat = new THREE.MeshStandardMaterial({ color: 0xe63946 });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 1.2), sofaMat);
+      base.position.set(ob.x, 0.25, ob.z);
+      base.castShadow = true; base.receiveShadow = true;
+      g.add(base);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.7, 0.3), new THREE.MeshStandardMaterial({ color: 0xd62828 }));
+      back.position.set(ob.x, 0.75, ob.z - 0.55);
+      back.castShadow = true;
+      g.add(back);
+      for (const side of [-1, 1]) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.5, 1.2), sofaMat);
+        arm.position.set(ob.x + side * 1.3, 0.7, ob.z);
+        arm.castShadow = true;
+        g.add(arm);
+      }
+      // almofadinhas coloridas
+      for (let i = -1; i <= 1; i++) {
+        const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.15, 0.7), new THREE.MeshStandardMaterial({ color: [0xffd23e, 0x3a86ff, 0x2d9d5f][i + 1] }));
+        cushion.position.set(ob.x + i * 0.75, 0.55, ob.z);
+        g.add(cushion);
+      }
     } else {
       // pedra com faces (dodecaedro) em vez de bola lisa
       const rock = new THREE.Mesh(
@@ -689,7 +747,50 @@ function buildMapGroup(map) {
     });
   }
 
+  // ---------- lounge (v7): telão na parede norte + tapete redondo ----------
+  if (map.id === 0) {
+    // tapete redondo no meio da sala (onde os coelhos se reúnem)
+    const rug = new THREE.Mesh(
+      new THREE.CircleGeometry(3, 32),
+      new THREE.MeshStandardMaterial({ color: 0xe63946 })
+    );
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.set(0, 0.02, 2);
+    rug.receiveShadow = true;
+    g.add(rug);
+    const rugInner = new THREE.Mesh(
+      new THREE.CircleGeometry(2, 32),
+      new THREE.MeshStandardMaterial({ color: 0xffd23e })
+    );
+    rugInner.rotation.x = -Math.PI / 2;
+    rugInner.position.set(0, 0.03, 2);
+    g.add(rugInner);
+    // telão grande na parede norte (8 x 4,5): tela escura + moldura de
+    // madeira. O vídeo de verdade aparece no telão da tela (DOM) quando
+    // alguém cola um link do YouTube; aqui fica a TV da sala.
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(8.6, 5.1, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0x6b4423 })
+    );
+    frame.position.set(0, 3, -9.5);
+    g.add(frame);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 4.5),
+      new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x222222, emissiveIntensity: 0.4 })
+    );
+    screen.position.set(0, 3, -9.38);
+    g.add(screen);
+    const screenText = new THREE.Mesh(
+      new THREE.PlaneGeometry(5, 1),
+      new THREE.MeshStandardMaterial({ color: 0xffd23e, emissive: 0xffd23e, emissiveIntensity: 0.5 })
+    );
+    screenText.position.set(0, 3, -9.36);
+    g.add(screenText);
+  }
+
   // ---------- toca EM PÉ: monte de terra + porta em arco ----------
+  // No lounge não há toca: lá é descanso, não partida.
+  if (map.id !== 0) {
   const hole = map.hole;
   const burrow = new THREE.Group();
   const moundMat = new THREE.MeshStandardMaterial({ map: dirtTexture(), transparent: true });
@@ -750,6 +851,7 @@ function buildMapGroup(map) {
   // a porta fica virada para onde os coelhos nascem
   burrow.rotation.y = Math.atan2(map.spawn.x - hole.x, map.spawn.z - hole.z);
   g.add(burrow);
+  } // fim da toca (não há toca no lounge)
 
   return g;
 }

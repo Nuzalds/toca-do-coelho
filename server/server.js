@@ -15,23 +15,32 @@
 //   vale para os outros também. Para entrar na toca é preciso ter pegado
 //   pelo menos 1 cenoura no mapa (uma só vez por mapa).
 // - Quem entra depois conta na ordem de chegada (2º, 3º... até 10º).
-// - O mapa termina no tempo (60 s) ou 15 s depois do primeiro entrar na toca.
+// - O mapa termina no tempo (2 min) ou 15 s depois do primeiro entrar na toca.
+// - Depois do último mapa: mostra o vencedor e todo mundo vai para o
+//   LOUNGE (v7) — uma salinha com chat, telão de música (YouTube) e
+//   emotes — por 60 s (ou antes, quando todos clicam em "Pronto!"), e
+//   aí começa uma nova partida (o placar zera, as cenouras ficam).
 // - Xamã: o campeão do mapa anterior vira o xamã do próximo; no mapa 1,
 //   o xamã é o primeiro jogador que entrou.
 // - Itens do xamã (tábua, caixa, balão, trampolim): só o xamã coloca,
-//   no máximo 10 por mapa, somem depois de 30 s (balão: 20 s).
+//   no máximo 10 por mapa, somem depois de 30 s (balão: 20 s). Tábua,
+//   caixa e trampolim EMPILHAM (v7): o trampolim pode ir em cima de
+//   caixa ou tábua e continua impulsionando da altura onde foi colocado.
 // - Loja: itens de aparência comprados com cenouras (moeda do jogo).
 
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const WebSocket = require("ws");
-const { MAPS, MAP_DURATION_SECONDS, INTERMISSION_SECONDS, MAX_PLAYERS } = require("./maps");
+const { MAPS, LOUNGE, MAP_DURATION_SECONDS, INTERMISSION_SECONDS, MAX_PLAYERS } = require("./maps");
 
 // Duração do mapa em segundos. TOCA_MAP_DURATION só existe para os testes
 // de navegador (o renderizador de software é ~15x mais lento que um celular
-// de verdade) — o jogo de verdade sempre usa 60 s.
+// de verdade) — o jogo de verdade sempre usa 120 s (2 min por mapa).
 const MAP_DURATION = Math.max(10, parseInt(process.env.TOCA_MAP_DURATION || "", 10) || MAP_DURATION_SECONDS);
+// TOCA_LOUNGE_SECONDS: só para os testes de navegador — o tempo no lounge
+// em segundos (o jogo de verdade usa 60 s). Sem a variável, vale 60 s.
+const LOUNGE_SECONDS = Math.max(5, parseInt(process.env.TOCA_LOUNGE_SECONDS || "", 10) || require("./lounge").LOUNGE_SECONDS);
 // TOCA_OBJECT_LIFETIME_SECONDS: só para os testes de navegador — o tempo
 // de vida das peças do xamã em segundos (o jogo de verdade usa 30 s,
 // balão 20 s). Sem a variável, vale o limite normal. Existe pelo mesmo
@@ -41,6 +50,7 @@ const OBJECT_LIFETIME_OVERRIDE = parseInt(process.env.TOCA_OBJECT_LIFETIME_SECON
 const logic = require("./logic");
 const { SHAMAN_ITEMS, SHAMAN_LIMITS, CATALOG } = require("../shared/items");
 const shaman = require("./shaman"); // empilhar/apoiar as peças do xamã (v6)
+const lounge = require("./lounge"); // lounge: chat, telão, emotes (v7)
 const { createStore, blankAccount } = require("./db");
 const auth = require("./auth");
 
@@ -88,7 +98,7 @@ const wss = new WebSocket.Server({ server });
 
 // ---------- estado do jogo ----------
 const game = {
-  phase: "lobby", // lobby | playing | intermission | finished
+  phase: "lobby", // lobby | playing | intermission | lounge
   mapIndex: 0,
   timeLeft: MAP_DURATION,
   arrivals: 0,
@@ -100,6 +110,14 @@ const game = {
   nextObjectId: 1,
   nextCarrotId: 1,
   timer: null,
+  // lounge (v7): contagem até a próxima partida, quem já clicou em
+  // "Pronto!", o vídeo do telão e o placar final da partida que acabou.
+  loungeTimeLeft: 0,
+  loungeReady: new Set(), // apelidos prontos para a próxima partida
+  screenVideoId: null, // id do vídeo do YouTube no telão (null = telão vazio)
+  screenBy: null, // quem colocou o vídeo no telão
+  lastWinner: null,
+  lastFinalBoard: [],
 };
 
 function map() { return MAPS[game.mapIndex]; }
@@ -175,16 +193,81 @@ function endMap() {
   broadcast({ type: "mapEnd", scoreboard: board, winner: winner ? winner.nickname : null, nextShaman: game.shaman });
   setTimeout(() => {
     if (game.mapIndex + 1 >= MAPS.length) {
-      game.phase = "finished";
       const finalBoard = logic.scoreboard([...game.players.values()]);
       broadcast({ type: "gameEnd", scoreboard: finalBoard, winner: finalBoard[0] ? finalBoard[0].nickname : null });
+      startLounge(finalBoard);
     } else {
       startMap(game.mapIndex + 1);
     }
   }, INTERMISSION_SECONDS * 1000);
 }
 
+// ---------- lounge (v7) ----------
+// Acabou o último mapa: mostra o vencedor e leva TODOS para o lounge —
+// uma salinha com chat, telão de música e emotes — por 60 s (ou antes,
+// quando todos clicarem em "Pronto!"). O placar final fica guardado para
+// quem entrar no lounge depois (joined manda junto).
+function startLounge(finalBoard) {
+  if (!game.players.size) { game.phase = "lobby"; return; }
+  game.phase = "lounge";
+  game.loungeTimeLeft = LOUNGE_SECONDS;
+  game.loungeReady = new Set();
+  game.screenVideoId = null;
+  game.screenBy = null;
+  game.lastWinner = finalBoard[0] ? finalBoard[0].nickname : null;
+  game.lastFinalBoard = finalBoard;
+  game.objects = [];
+  game.carrots = [];
+  // No lounge ninguém é xamã (o menu do xamã some e o chapéu sai):
+  // sem isso, o servidor continuava dizendo que o xamã do último mapa
+  // era o xamã, e o menu voltava a aparecer no lounge a cada estado.
+  // O game.shaman (apelido) fica guardado: é o campeão do último mapa,
+  // que vira o xamã do 1º mapa da próxima partida (regra do campeão).
+  // Só as marcas de cada jogador são apagadas durante o descanso.
+  // Os coelhos nascem em roda no meio do lounge (não todos no mesmo ponto).
+  const players = [...game.players.values()];
+  players.forEach((p, i) => {
+    p.isShaman = false;
+    const angle = players.length > 1 ? (i / players.length) * Math.PI * 2 : 0;
+    p.x = LOUNGE.spawn.x + Math.cos(angle) * 1.5;
+    p.z = LOUNGE.spawn.z + Math.sin(angle) * 1.5;
+    p.y = 0;
+    p.hasCarrot = false;
+  });
+  broadcast({
+    type: "lounge", map: LOUNGE, winner: game.lastWinner,
+    scoreboard: finalBoard, countdown: game.loungeTimeLeft,
+  });
+}
+
+// Acabou o descanso: começa uma NOVA partida. O placar zera, mas as
+// cenouras (moeda da loja), os itens e a aparência ficam com cada um.
+function startNewMatch() {
+  if (!game.players.size) { game.phase = "lobby"; return; }
+  for (const p of game.players.values()) logic.resetMatchState(p);
+  game.shaman = null;
+  game.loungeReady = new Set();
+  game.screenVideoId = null;
+  game.screenBy = null;
+  game.lastWinner = null;
+  game.lastFinalBoard = [];
+  startMap(START_MAP);
+}
+
+// Começa antes da contagem acabar? Só quando TODOS os jogadores da sala
+// já clicaram em "Pronto!" (e tem pelo menos 1 jogador).
+function maybeStartEarly() {
+  if (game.phase !== "lounge") return;
+  if (game.players.size > 0 && game.loungeReady.size >= game.players.size) startNewMatch();
+}
+
 function tick() {
+  // No lounge, o relógio conta até a próxima partida (60 s).
+  if (game.phase === "lounge") {
+    game.loungeTimeLeft -= 1;
+    if (game.loungeTimeLeft <= 0) { startNewMatch(); return; }
+    return;
+  }
   if (game.phase !== "playing") return;
   if (game.finishCountdown !== null) {
     game.finishCountdown -= 1;
@@ -210,15 +293,23 @@ function snapshot() {
     timeLeft: game.timeLeft, finishCountdown: game.finishCountdown,
     shaman: game.shaman, carrots: game.carrots, objects: game.objects,
     players: [...game.players.values()].map(publicPlayer),
+    loungeTimeLeft: game.loungeTimeLeft, ready: [...game.loungeReady],
+    screenVideoId: game.screenVideoId, screenBy: game.screenBy,
   });
 }
 
 function resetGame() {
   for (const p of game.players.values()) {
-    Object.assign(p, logic.createPlayer(p.nickname));
+    // O placar zera, mas a carteira fica: cenouras, itens e aparência.
+    logic.resetMatchState(p);
     p.x = MAPS[START_MAP].spawn.x; p.z = MAPS[START_MAP].spawn.z;
   }
   game.shaman = null;
+  game.loungeReady = new Set();
+  game.screenVideoId = null;
+  game.screenBy = null;
+  game.lastWinner = null;
+  game.lastFinalBoard = [];
   startMap(START_MAP);
 }
 
@@ -371,15 +462,25 @@ wss.on("connection", (ws) => {
           if (p.owned[cat] && p.owned[cat].includes(id)) p.appearance[cat] = id;
         }
       }
-      p.x = map().spawn.x; p.z = map().spawn.z;
+      // No lounge, o coelho nasce na salinha (não no mapa da partida).
+      const curMap = game.phase === "lounge" ? LOUNGE : map();
+      p.x = curMap.spawn.x; p.z = curMap.spawn.z;
       game.players.set(ws, p);
       send(ws, {
         type: "joined", nickname, account: p.accountKey ? p.nickname : null,
         myCarrots: p.carrots, owned: p.owned, appearance: p.appearance,
         catalog: require("../shared/items").CATALOG,
         shamanItems: SHAMAN_ITEMS, totalMaps: MAPS.length,
-        phase: game.phase, mapIndex: game.mapIndex, map: map(),
-        shaman: game.shaman, carrots: game.carrots,
+        phase: game.phase, mapIndex: game.mapIndex, map: curMap,
+        timeLeft: game.timeLeft,
+        shaman: game.phase === "lounge" ? null : game.shaman, carrots: game.carrots,
+        // Quem entra no meio do lounge já recebe o vencedor, o placar e
+        // o telão — sem isso, ele chegava numa sala vazia de informação.
+        lounge: game.phase === "lounge" ? {
+          winner: game.lastWinner, scoreboard: game.lastFinalBoard,
+          countdown: game.loungeTimeLeft,
+          screenVideoId: game.screenVideoId, screenBy: game.screenBy,
+        } : null,
       });
       broadcast({ type: "playerJoined", nickname });
       if (game.phase === "lobby") {
@@ -477,21 +578,23 @@ wss.on("connection", (ws) => {
       if (!item) return;
       const x = Math.max(-9.5, Math.min(9.5, Number(data.x) || 0));
       const z = Math.max(-9.5, Math.min(9.5, Number(data.z) || 0));
-      // Peças de construção (tábua e caixa): uma fica apoiada sobre a
-      // outra — caixa em cima de tábua, tábua em cima de caixa, caixa em
-      // cima de caixa. É assim que o xamã constrói a escada até a toca
-      // do mapa 3 (2 caixas = 2,0 + pulo 1,45 = 3,45, alcança o platô
-      // de 3,2). O apoio pode ser outra peça ou uma plataforma do mapa.
+      // Peças de construção (tábua, caixa e trampolim — v7): uma fica
+      // apoiada sobre a outra — caixa em cima de tábua, tábua em cima de
+      // caixa, TRAMPOLIM em cima de caixa ou tábua. É assim que o xamã
+      // constrói a escada até a toca do mapa 3 (2 caixas = 2,0 + pulo
+      // 1,45 = 3,45, alcança o platô de 3,2) — e com o trampolim em cima
+      // da pilha o impulso sai da altura onde ele foi colocado, então a
+      // construção cresce ainda mais alto. O apoio pode ser outra peça
+      // ou uma plataforma do mapa.
       let bottom = 0;
       let top;
-      if (data.item === "tabua" || data.item === "caixa") {
+      if (data.item === "tabua" || data.item === "caixa" || data.item === "trampolim") {
         const placed = shaman.placeOn(game.objects, map().platforms, data.item, x, z);
         bottom = placed.bottom;
         top = placed.top;
       } else {
-        // Balão (flutua, topo 2,2) e trampolim (no chão, topo 0,3):
-        // comportamento atual, sem empilhar.
-        top = data.item === "balao" ? 2.2 : 0.3;
+        // Balão flutua (topo 2,2): comportamento atual, sem empilhar.
+        top = 2.2;
       }
       const lifetime = OBJECT_LIFETIME_OVERRIDE > 0 ? OBJECT_LIFETIME_OVERRIDE
         : data.item === "balao" ? SHAMAN_LIMITS.balloonLifetimeSeconds : SHAMAN_LIMITS.objectLifetimeSeconds;
@@ -499,6 +602,66 @@ wss.on("connection", (ws) => {
       const obj = { id: game.nextObjectId++, item: data.item, x, z, bottom, top, expiresAt: now + lifetime * 1000 };
       game.objects.push(obj);
       broadcast({ type: "objectPlaced", object: obj });
+      return;
+    }
+
+    // ---------- lounge (v7): chat, telão, emotes, pronto ----------
+    if (data.type === "chat") {
+      // O chat é SÓ do lounge: no meio da partida, ninguém fica digitando.
+      if (game.phase !== "lounge") return;
+      const v = lounge.validateChatText(data.text);
+      if (!v.ok) { send(ws, { type: "chatResult", ok: false, reason: v.reason }); return; }
+      const now = Date.now();
+      if (player._lastChat && now - player._lastChat < 1000) return; // anti-spam
+      player._lastChat = now;
+      broadcast({ type: "chat", nickname: player.nickname, text: v.text });
+      return;
+    }
+
+    if (data.type === "screen") {
+      // Telão: qualquer jogador do lounge cola um link do YouTube e o
+      // vídeo toca para todo mundo. Link inválido: avisa e não quebra nada.
+      if (game.phase !== "lounge") return;
+      const id = lounge.extractYouTubeId(data.url || "");
+      if (!id) {
+        send(ws, { type: "screenResult", ok: false, reason: "Esse link não é de um vídeo do YouTube. Cole um link do YouTube (youtube.com ou youtu.be)." });
+        return;
+      }
+      game.screenVideoId = id;
+      game.screenBy = player.nickname;
+      broadcast({ type: "screen", videoId: id, by: player.nickname });
+      return;
+    }
+
+    if (data.type === "screenStop") {
+      if (game.phase !== "lounge") return;
+      game.screenVideoId = null;
+      game.screenBy = null;
+      broadcast({ type: "screen", videoId: null, by: player.nickname });
+      return;
+    }
+
+    if (data.type === "emote") {
+      // Dançar, fingir que canta ou mandar um emoticon (que aparece em
+      // cima da cabeça por 4 s). Vale no lounge E no jogo — todo mundo vê.
+      const v = lounge.validateEmote(data.kind, data.emoji);
+      if (!v.ok) return;
+      const now = Date.now();
+      if (player._lastEmote && now - player._lastEmote < 800) return; // anti-spam
+      player._lastEmote = now;
+      broadcast({ type: "emote", nickname: player.nickname, kind: v.kind, emoji: v.emoji || null });
+      return;
+    }
+
+    if (data.type === "ready") {
+      // "Pronto!": quando TODOS os jogadores do lounge já clicaram, a
+      // próxima partida começa antes da contagem acabar. Clicar de novo
+      // cancela (o jogador pode voltar atrás).
+      if (game.phase !== "lounge") return;
+      if (game.loungeReady.has(player.nickname)) game.loungeReady.delete(player.nickname);
+      else game.loungeReady.add(player.nickname);
+      broadcast({ type: "readyUpdate", ready: [...game.loungeReady], total: game.players.size });
+      maybeStartEarly();
       return;
     }
 
@@ -513,6 +676,10 @@ wss.on("connection", (ws) => {
     if (!p) return;
     saveAccount(p); // conta: guarda o que o jogador tinha ao sair
     game.players.delete(ws);
+    // Saiu do lounge: tira o "Pronto!" dele — se os que ficaram já
+    // estavam todos prontos, a partida começa antes da contagem.
+    game.loungeReady.delete(p.nickname);
+    maybeStartEarly();
     broadcast({ type: "playerLeft", nickname: p.nickname });
     if (p.isShaman && game.players.size) {
       game.shaman = [...game.players.values()][0].nickname;
@@ -525,6 +692,11 @@ wss.on("connection", (ws) => {
       game.mapIndex = START_MAP;
       game.objects = [];
       game.carrots = [];
+      game.loungeReady = new Set();
+      game.screenVideoId = null;
+      game.screenBy = null;
+      game.lastWinner = null;
+      game.lastFinalBoard = [];
       if (game.timer) { clearInterval(game.timer); game.timer = null; }
       if (game.snapshotTimer) { clearInterval(game.snapshotTimer); game.snapshotTimer = null; }
       // Cancela o início de mapa pendente: sem isso, ele disparava depois
@@ -539,5 +711,5 @@ server.listen(PORT, () => {
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { server, game, startMap, endMap, resetGame, store };
+  module.exports = { server, game, startMap, endMap, resetGame, startLounge, startNewMatch, store };
 }

@@ -32,6 +32,15 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 
 A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
 
+## Novidades da v7 — trampolim empilhável, mapa de 2 min, lounge com chat, telão e emotes
+
+- **Mapa dura 2 minutos:** era 60 s por mapa, agora são 120 s. A regra de terminar 15 s depois do primeiro entrar na toca continua.
+- **Trampolim empilhável:** o trampolim pode ir EM CIMA de caixa ou tábua — e continua impulsionando a partir da altura onde foi colocado, então a construção cresce mais alto (o impulso é o mesmo, vy=11, mas sai de 1,3 em cima da caixa em vez de 0,3 no chão — 1 m mais alto). Se o apoio de baixo sumir, o trampolim desce junto, igual às outras peças.
+- **Fim da partida — vencedor + lounge:** quando o último mapa (4º) acaba, aparece o vencedor da partida (quem fez mais pontos, com o placar final) e TODOS os jogadores vão para um lounge de espera — uma salinha nova, visual de descanso, com os coelhos reunidos num tapete, 4 sofás e um telão na parede. Depois de 60 s no lounge (contagem visível), começa uma nova partida — ou antes, quando todos clicarem em "✅ Pronto!". O placar zera na nova partida, mas as cenouras (moeda da loja), os itens e a aparência ficam com cada um. No lounge ninguém é xamã (o menu do xamã some).
+- **Chat no lounge:** no lounge, um chat onde os jogadores conversam (mensagens por WebSocket, com o apelido de cada um). O chat é só do lounge — no meio da partida não tem chat. No máximo 200 letras por mensagem; quem digita não anda o coelho (as teclas viram texto, não comando do jogo).
+- **Telão de música no lounge:** um telão onde qualquer jogador cola um link do YouTube e o vídeo toca para todo mundo (aceita youtube.com/watch?v=, youtu.be, /embed/, /shorts/ e music.youtube.com). Link inválido: avisa e não quebra nada. Se o navegador bloquear o play automático, o próprio player do YouTube mostra o botão de play no vídeo. Dá para parar o vídeo ("Parar", para todo mundo) ou fechar o telão só para si (✕).
+- **Emotes dos coelhos:** no lounge E no jogo, o botão 😀 no HUD abre a barra de emotes: 💃 Dançar (o coelho gira dançando), 🎤 Cantar (o coelho balança cantando, com uma notinha ♪ em cima da cabeça) e 6 emoticons — ❤️ 😂 😮 👏 🎉 😴 — que aparecem em cima da cabeça do coelho por 4 segundos. Os outros jogadores veem os emotes uns dos outros.
+
 ## Novidades da v6 — só 4 mapas, peças sólidas, layout do celular e música
 
 - **Só 4 mapas:** a Lua Leve saiu (sem graça). Agora são: 1 Mar de Lava, 2 Ilhas no Céu (espinhos + um caminho só), 3 Toca no Alto e 4 Labirinto Verde. O placar mostra a média sobre 4 mapas.
@@ -105,10 +114,10 @@ Comprar gasta cenouras, mas **não diminui os pontos do ranking**. Os itens comp
 ## Testes
 
 ```bash
-npm test   # testes: regras, mapas, física, peças do xamã, cadastro e integração com o servidor
+npm test   # testes: regras, mapas, física, peças do xamã, cadastro e integração com o servidor (63 testes, incluindo os 11 da v7: trampolim empilhável, mapa de 2 min, lounge, chat, telão e emotes)
 ```
 
-O teste de navegador de verdade está em `teste-jogo/play-v3.js` (27 checks: câmera seguindo o coelho nos 4 cantos, pulo na pedra, loja com Provar/Comprar/Sair, xamã maior de chapéu, parede que some quando esconde o coelho, celular 390×844, zero erros de console). Os testes anteriores estão em `teste-jogo/play-verify-cadastro.js` (cadastro) e `play2.js` (partida completa).
+O teste de navegador de verdade da v7 está em `teste-jogo/play-v7.js` (31 checks: trampolim empilhado impulsiona 1 m mais alto, mapa de 2 min, lounge com vencedor/placar, chat entre 2 jogadores, telão do YouTube, dança/canto/emoticon visíveis para o outro jogador, próxima partida pelo "Pronto!", e o layout do lounge no celular 390×844). O teste da v6 está em `teste-jogo/play-v6.js`; os anteriores, em `teste-jogo/play-v3.js` (27 checks), `play-verify-cadastro.js` (cadastro) e `play2.js` (partida completa).
 
 ## Na web (já no ar)
 

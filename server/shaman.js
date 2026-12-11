@@ -5,17 +5,20 @@
 // Cada peça sólida tem altura fixa e ocupa um vão vertical [bottom, top]:
 // - tábua: 3,0 x 0,8, altura 0,2 (ponte/plataforma baixa)
 // - caixa: 1,0 x 1,0, altura 1,0 (degrau)
-// O balão e o trampolim NÃO entram aqui: o balão flutua (topo 2,2) e o
-// trampolim fica no chão (topo 0,3) — os dois mantêm o comportamento atual.
+// - trampolim: 1,2 x 1,2, altura 0,3 (v7: empilha como as outras — em
+//   cima de caixa ou tábua — e continua impulsionando a partir da
+//   altura onde foi colocado, para a construção crescer mais alto)
+// O balão NÃO entra aqui: flutua (topo 2,2) e mantém o comportamento atual.
 // Funções puras, para o servidor usar e os testes conferirem.
 
 const SHAMAN_SOLID = {
   tabua: { w: 3, d: 0.8, h: 0.2 },
   caixa: { w: 1, d: 1, h: 1.0 },
+  trampolim: { w: 1.2, d: 1.2, h: 0.3 },
 };
 
 function isSolidItem(item) {
-  return item === "tabua" || item === "caixa";
+  return item === "tabua" || item === "caixa" || item === "trampolim";
 }
 
 // A peça nova, colocada no ponto (x, z), apoia em quê? No topo mais alto

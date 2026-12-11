@@ -3,7 +3,8 @@
 // jogador pode pegar cada cenoura (coleta por jogador). Quantidade cresce
 // por mapa — 1 no mapa 1, 2 no mapa 2, 3 no mapa 3, 4 no mapa 4 — para
 // cada mapa demorar mais que o anterior. Não muda: cenoura vale 1 ponto,
-// primeiro na toca +2, mapa dura 60 s (ou 15 s depois do primeiro entrar).
+// primeiro na toca +2, mapa dura 120 s (v7, era 60 s) ou 15 s depois do
+// primeiro entrar.
 const assert = require("node:assert");
 const test = require("node:test");
 const logic = require("../server/logic");

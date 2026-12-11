@@ -12,7 +12,7 @@
   "name": "toca-do-coelho",
   "scripts": {
     "start": "node server/server.js",
-    "test": "node --test test/logic.test.js test/integration.test.js test/auth.test.js test/accounts.test.js test/shop.test.js test/shaman.test.js test/walls.test.js test/carrots.test.js"
+    "test": "node --test test/logic.test.js test/integration.test.js test/auth.test.js test/accounts.test.js test/shop.test.js test/shaman.test.js test/walls.test.js test/carrots.test.js test/lounge.test.js"
   },
   "version": "1.0.0"
 }

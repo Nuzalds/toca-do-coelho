@@ -153,6 +153,25 @@ function equipItem(player, category, itemId) {
   return { ok: true, reason: "Equipado!" };
 }
 
+// Zera a PARTIDA de um jogador (pontos, chegadas, cenouras do mapa) mas
+// MANTÉM a carteira: cenouras (moeda da loja), itens comprados, aparência
+// e a conta. É o que acontece quando começa uma nova partida depois do
+// lounge (v7) — e no "Jogar de novo": o que o jogador ganhou fica com
+// ele, só o placar recomeça.
+function resetMatchState(player) {
+  player.score = 0;
+  player.mapsPlayed = 0;
+  player.mapScore = 0;
+  player.arrivals = [];
+  player.isShaman = false;
+  player.hasCarrot = false;
+  player.takenCarrots = new Set();
+  player.enteredHole = false;
+  player.x = 0;
+  player.z = 0;
+  player.y = 0;
+}
+
 // Sala cheia?
 function roomIsFull(playerCount) {
   return playerCount >= MAX_PLAYERS;
@@ -163,5 +182,5 @@ function totalMaps() {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { createPlayer, canPickCarrot, awardCarrot, canEnterHole, awardHoleEntry, mapWinner, chooseShaman, ranking, averagePoints, scoreboard, buyItem, equipItem, roomIsFull, totalMaps };
+  module.exports = { createPlayer, canPickCarrot, awardCarrot, canEnterHole, awardHoleEntry, mapWinner, chooseShaman, ranking, averagePoints, scoreboard, buyItem, equipItem, resetMatchState, roomIsFull, totalMaps };
 }

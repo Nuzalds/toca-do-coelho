@@ -234,12 +234,51 @@ const MAPS = [
 ];
 
 const WORLD = { min: -9.5, max: 9.5, size: 19 };
-const MAP_DURATION_SECONDS = 60;
+// v7: cada mapa dura 2 minutos (era 60 s). O mapa também termina 15 s
+// depois do primeiro entrar na toca.
+const MAP_DURATION_SECONDS = 120;
 const INTERMISSION_SECONDS = 5;
 const MAX_PLAYERS = 10;
 const JUMP_VELOCITY = 8;
 const WINGS_MAX_Y = 2.5;
 
+// LOUNGE (v7): a salinha de espera depois do último mapa. Não é um mapa
+// da partida (não entra em MAPS nem na rotação): é onde os coelhos
+// descansam, conversam no chat, pedem música no telão e dançam, enquanto
+// esperam a próxima partida. Sem lava, sem cenouras, sem toca — só a
+// borda da arena (o coelho não sai da sala) e sofás para contornar.
+const LOUNGE = {
+  id: 0,
+  name: "Lounge",
+  subtitle: "Descanso entre partidas — converse, peça música e dance!",
+  background: "#3d2b1f",
+  floorColor: "#b08954",
+  skyColor: "#f4a261",
+  sun: { color: 0xffe8c2, intensity: 1.0 },
+  ambient: { color: 0xffe8c2, intensity: 0.6 },
+  gravity: 22,
+  spawn: { x: 0, z: 6 },
+  hole: { x: 0, z: -8, y: 0 },
+  carrots: [],
+  lava: [],
+  platforms: [],
+  pits: [],
+  walls: [
+    { x: -9.7, z: -9.75, w: 19.4, d: 0.1, cerca: true }, // norte
+    { x: -9.7, z: 9.65, w: 19.4, d: 0.1, cerca: true }, // sul
+    { x: -9.75, z: -9.7, w: 0.1, d: 19.4, cerca: true }, // oeste
+    { x: 9.65, z: -9.7, w: 0.1, d: 19.4, cerca: true }, // leste
+  ],
+  // sofás nos cantos (só contornar — o coelho não atravessa)
+  obstacles: [
+    { x: -7.5, z: -6, r: 1.6, kind: "sofa" },
+    { x: 7.5, z: -6, r: 1.6, kind: "sofa" },
+    { x: 7.5, z: 6, r: 1.6, kind: "sofa" },
+    { x: -7.5, z: 6, r: 1.6, kind: "sofa" },
+  ],
+  tip: "Descanse, converse e dance — a próxima partida começa já já!",
+};
+
 if (typeof module !== "undefined") {
-  module.exports = { MAPS, WORLD, MAP_DURATION_SECONDS, INTERMISSION_SECONDS, MAX_PLAYERS, JUMP_VELOCITY, WINGS_MAX_Y };
+  module.exports = { MAPS, LOUNGE, WORLD, MAP_DURATION_SECONDS, INTERMISSION_SECONDS, MAX_PLAYERS, JUMP_VELOCITY, WINGS_MAX_Y };
 }

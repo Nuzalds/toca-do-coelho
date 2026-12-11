@@ -112,6 +112,54 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
 #scoreboard th, #scoreboard td { border-bottom: 1px solid #ddd; padding: 5px 8px; text-align: left; }
 #scoreboard tr.leader { background: #fff3bf; font-weight: bold; }
 
+/* ---------- Lounge (v7): sala de descanso depois do último mapa ---------- */
+#lounge {
+  position: absolute; top: 64px; right: 10px; z-index: 55;
+  width: 360px; max-height: calc(100vh - 150px); overflow-y: auto;
+  background: rgba(255,255,255,.97); border: 3px solid #e76f51; border-radius: 12px;
+  padding: 12px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.4);
+}
+#lounge h3 { margin: 0 0 6px; }
+#lounge h4 { margin: 12px 0 6px; }
+#loungeWinner { font-weight: bold; font-size: 16px; margin: 4px 0; }
+#loungeBoard table { border-collapse: collapse; width: 100%; }
+#loungeBoard th, #loungeBoard td { border-bottom: 1px solid #ddd; padding: 4px 6px; text-align: left; font-size: 13px; }
+#loungeBoard tr.leader { background: #fff3bf; font-weight: bold; }
+#loungeCountdown { font-size: 13px; color: #5b3a1e; }
+#btnReady { width: 100%; padding: 10px; border-radius: 10px; border: none; background: #2d9d5f; color: #fff; font-size: 15px; font-weight: bold; cursor: pointer; }
+#btnReady.ready { background: #e76f51; }
+#chatLog { height: 120px; overflow-y: auto; border: 1px solid #ddd; border-radius: 8px; padding: 6px; background: #fffdf5; font-size: 13px; }
+.chatMsg { margin: 2px 0; word-break: break-word; }
+#chatRow, #screenRow { display: flex; gap: 6px; margin-top: 6px; }
+#chatRow input, #screenRow input { flex: 1; min-width: 0; padding: 8px; border-radius: 8px; border: 1px solid #ccc; font-size: 14px; }
+#chatRow button, #screenRow button { padding: 8px 10px; border-radius: 8px; border: none; background: #2d6a4f; color: #fff; cursor: pointer; font-size: 13px; }
+#screenMsg { color: #c1121f; font-size: 13px; min-height: 16px; margin: 4px 0 0; }
+
+/* ---------- Telão (v7): vídeo do YouTube no meio da tela ---------- */
+#telao {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 70;
+  background: rgba(0,0,0,.9); border: 3px solid #ffd23e; border-radius: 12px;
+  padding: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.5); max-width: 94vw;
+}
+#telaoHead { display: flex; justify-content: space-between; align-items: center; color: #fff; font-weight: bold; margin-bottom: 8px; }
+#btnCloseTelao { background: #e63946; color: #fff; border: none; border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 14px; }
+#telaoFrame { width: 640px; max-width: 88vw; height: 360px; max-height: 50vh; }
+#telao .hint { color: #ddd; font-size: 12px; margin: 6px 0 0; }
+
+/* ---------- Barra de emotes (v7) ---------- */
+#emoteBar {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 60;
+  display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+  background: rgba(255,255,255,.95); border-radius: 12px; padding: 8px 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.3); max-width: 92vw;
+}
+#emoteBar button { padding: 8px 10px; border-radius: 10px; border: 1px solid #ddd; background: #fff; cursor: pointer; font-size: 15px; }
+#emoteBar button:active { background: #ffd23e; }
+
+/* ---------- Emoticons flutuando em cima das cabeças (v7) ---------- */
+#floaters { position: absolute; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+.floater { position: absolute; transform: translate(-50%, -100%); font-size: 28px; pointer-events: none; text-shadow: 0 2px 6px rgba(0,0,0,.4); }
+
 #banner {
   position: absolute; top: 56px; left: 12px; z-index: 40;
   background: rgba(255, 210, 62, .95); padding: 10px 18px; border-radius: 10px;
@@ -171,4 +219,17 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
      e o aviso logo abaixo da dica, um nunca cobre o outro. */
   #banner { top: 60px; bottom: auto; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; font-size: 13px; padding: 8px 12px; }
   #toast { top: 170px; bottom: auto; max-width: 92vw; text-align: center; }
+  /* Lounge (v7): ocupa a largura toda no celular, embaixo do HUD, com
+     o chat e o telão cabendo na tela sem tapar o jogo todo. A altura
+     máxima deixa o painel terminando ACIMA da barra de emotes (que fica
+     logo acima dos controles de toque): sem isso, o painel cobria a
+     barra e os botões de emote não recebiam o toque. O painel rola por
+     dentro, então nada some — só precisa rolar para ver o fim. */
+  #lounge { top: 110px; left: 4vw; right: 4vw; width: auto; max-height: calc(100vh - 360px); font-size: 14px; }
+  #chatLog { height: 90px; }
+  #telaoFrame { height: 200px; }
+  /* Barra de emotes (v7): fica acima dos controles de toque, para não
+     tapar o D-pad nem o PULAR. */
+  #emoteBar { bottom: 190px; padding: 6px; }
+  #emoteBar button { padding: 8px 8px; font-size: 14px; }
 }

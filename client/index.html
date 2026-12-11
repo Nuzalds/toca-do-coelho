@@ -52,10 +52,11 @@
 <!-- HUD do jogo -->
 <div id="hud" style="display:none;">
   <span id="hudMap">Mapa 1/4</span>
-  <span id="hudTime">60s</span>
+  <span id="hudTime">120s</span>
   <span id="hudPoints">0 pts</span>
   <span id="hudCarrots">0 cenouras</span>
   <button id="btnMusic" title="Desligar a música">🔊</button>
+  <button id="btnEmotes" title="Emotes: dançar, cantar, emoticons">😀</button>
   <button id="btnShop">🛍️ Loja</button>
   <button id="btnRestart" style="display:none;">🔄 Jogar de novo</button>
 </div>
@@ -89,6 +90,59 @@
 
 <!-- Menu do xamã -->
 <div id="shamanMenu" style="display:none;"></div>
+
+<!-- Lounge (v7): sala de descanso depois do último mapa, com o
+     vencedor, o placar final, a contagem para a próxima partida, o chat
+     e o telão de música. -->
+<div id="lounge" style="display:none;">
+  <h3>🛋️ Lounge</h3>
+  <p id="loungeWinner">Fim de jogo!</p>
+  <div id="loungeBoard"></div>
+  <p id="loungeCountdown"></p>
+  <button id="btnReady">✅ Pronto!</button>
+  <h4>💬 Chat</h4>
+  <div id="chatLog"></div>
+  <div id="chatRow">
+    <input id="chatInput" type="text" placeholder="Escreva aqui..." maxlength="200" autocomplete="off">
+    <button id="btnChatSend">Enviar</button>
+  </div>
+  <h4>📺 Telão</h4>
+  <p class="hint">Cole um link do YouTube e o vídeo toca para todo mundo:</p>
+  <div id="screenRow">
+    <input id="screenInput" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+    <button id="btnScreenPlay">Tocar no telão</button>
+    <button id="btnScreenStop">Parar</button>
+  </div>
+  <p id="screenMsg"></p>
+</div>
+
+<!-- Telão de música (v7): o vídeo do YouTube aparece aqui, no meio da
+     tela. Se o navegador bloquear o play automático, o próprio player
+     do YouTube mostra o botão de play no vídeo. -->
+<div id="telao" style="display:none;">
+  <div id="telaoHead">
+    <span id="telaoTitle">📺 Telão</span>
+    <button id="btnCloseTelao" title="Fechar o telão só para mim">✕</button>
+  </div>
+  <iframe id="telaoFrame" width="640" height="360" src="" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+  <p class="hint">Se o vídeo não tocar sozinho, toque no play dele. O som do telão é separado da música do jogo.</p>
+</div>
+
+<!-- Barra de emotes (v7): dançar, fingir que canta e emoticons em cima
+     da cabeça — todo mundo vê. -->
+<div id="emoteBar" style="display:none;">
+  <button data-emote="dance" title="Dançar">💃 Dançar</button>
+  <button data-emote="sing" title="Fingir que está cantando">🎤 Cantar</button>
+  <button data-emote="emoji" data-emoji="❤️" title="Coração">❤️</button>
+  <button data-emote="emoji" data-emoji="😂" title="Rindo">😂</button>
+  <button data-emote="emoji" data-emoji="😮" title="Uau">😮</button>
+  <button data-emote="emoji" data-emoji="👏" title="Palmas">👏</button>
+  <button data-emote="emoji" data-emoji="🎉" title="Festa">🎉</button>
+  <button data-emote="emoji" data-emoji="😴" title="Dormindo">😴</button>
+</div>
+
+<!-- Camada dos emoticons que flutuam em cima das cabeças (v7) -->
+<div id="floaters"></div>
 
 <!-- Placar -->
 <div id="scoreboard" style="display:none;"></div>
