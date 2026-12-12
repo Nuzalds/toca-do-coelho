@@ -15,7 +15,7 @@
 // A string de conexão NUNCA aparece aqui: ela vem de process.env e só
 // existe no .env local ou nas configurações do Render.
 
-const { DEFAULT_APPEARANCE } = require("../shared/items");
+const { DEFAULT_APPEARANCE, freshOwned } = require("../shared/items");
 
 const DB_NAME = "toca-do-coelho";
 const COLLECTION = "users";
@@ -26,7 +26,7 @@ function blankAccount(nickname) {
     key: String(nickname).trim().toLowerCase(),
     passwordHash: "",
     carrots: 0,
-    owned: { fur: ["branco", "marrom"], hair: ["nenhum"], eyes: ["castanho"], ears: ["compridas"], hat: ["nenhum"], clothes: ["nenhuma"], wings: ["nenhuma"] },
+    owned: freshOwned(),
     appearance: { ...DEFAULT_APPEARANCE },
     createdAt: new Date(),
     updatedAt: new Date(),

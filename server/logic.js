@@ -10,7 +10,7 @@
 //   No mapa 1 (sem campeão anterior), o xamã é o primeiro jogador que entrou.
 // - Sala: no máximo 10 jogadores.
 
-const { CATALOG, findItem, DEFAULT_APPEARANCE } = require("../shared/items");
+const { CATALOG, findItem, DEFAULT_APPEARANCE, freshOwned } = require("../shared/items");
 const { MAPS, MAX_PLAYERS } = require("./maps");
 
 function createPlayer(nickname) {
@@ -21,7 +21,7 @@ function createPlayer(nickname) {
     mapsPlayed: 0,
     mapScore: 0, // pontos feitos no mapa atual
     arrivals: [], // posição de chegada em cada mapa (1 = primeiro...)
-    owned: { fur: ["branco", "marrom"], hair: ["nenhum"], eyes: ["castanho"], ears: ["compridas"], hat: ["nenhum"], clothes: ["nenhuma"], wings: ["nenhuma"] },
+    owned: freshOwned(),
     appearance: { ...DEFAULT_APPEARANCE },
     isShaman: false,
     hasCarrot: false, // visual: mostra a cenoura nas costas do coelho
@@ -131,7 +131,10 @@ function buyItem(player, category, itemId) {
   const item = findItem(category, itemId);
   if (!item) return { ok: false, reason: "Item não existe." };
   if (!CATALOG[category]) return { ok: false, reason: "Categoria inválida." };
-  if ((player.owned[category] || []).includes(itemId)) {
+  // Conta antiga sem esta categoria no `owned` (ex.: "glasses", que
+  // chegou na v8): começa com os grátis dela, em vez de quebrar no push.
+  if (!Array.isArray(player.owned[category])) player.owned[category] = freshOwned()[category];
+  if (player.owned[category].includes(itemId)) {
     player.appearance[category] = itemId;
     return { ok: true, reason: "Item já era seu — equipado!" };
   }

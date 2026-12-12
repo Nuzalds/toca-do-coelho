@@ -46,14 +46,34 @@ const HATS = [
   { id: "bone", name: "Boné Vermelho", price: 4 },
   { id: "cartola", name: "Cartola", price: 5 },
   { id: "coroa", name: "Coroa Dourada", price: 10 },
+  // Lacinhos (v8): no topo da cabeça, ao lado da orelha.
+  { id: "laco-rosa", name: "Lacinho Rosa", price: 2 },
+  { id: "laco-azul", name: "Lacinho Azul", price: 3 },
+  { id: "laco-vermelho", name: "Lacinho Vermelho", price: 3 },
+  // Auréola de anjo (v8): anel dourado flutuando sobre a cabeça.
+  { id: "aureola", name: "Auréola de Anjo", price: 5 },
 ];
 
 const CLOTHES = [
   { id: "nenhuma", name: "Sem roupinha", price: 0 },
   { id: "camiseta", name: "Camiseta Azul", price: 3 },
-  { id: "vestido", name: "Vestido Rosa", price: 4 },
+  // v8: o "Vestido Rosa" virou "Vestido de Festa" (mesmo id — quem já
+  // tinha comprado continua com ele, só o visual e o nome melhoraram).
+  { id: "vestido", name: "Vestido de Festa", price: 4 },
   { id: "casaco", name: "Casaco Verde", price: 5 },
   { id: "super", name: "Fantasia de Super-Coelho", price: 8 },
+  // Roupas novas (v8).
+  { id: "pijama", name: "Pijama Azul", price: 5 },
+  { id: "abelha", name: "Fantasia de Abelha", price: 6 },
+];
+
+// Óculos (v8): categoria nova — veste SOBRE os olhos, não muda a cor
+// deles. A cor dos olhos continua na categoria "eyes".
+const GLASSES = [
+  { id: "nenhum", name: "Sem óculos", price: 0 },
+  { id: "redondos", name: "Óculos Redondos", price: 3 },
+  { id: "sol", name: "Óculos de Sol", price: 4 },
+  { id: "coracao", name: "Óculos de Coração", price: 5 },
 ];
 
 const WINGS = [
@@ -82,7 +102,16 @@ const DEFAULT_APPEARANCE = {
   hat: "nenhum",
   clothes: "nenhuma",
   wings: "nenhuma",
+  glasses: "nenhum",
 };
+
+// Itens que todo coelho novo já tem (os grátis). Uma cópia nova a cada
+// chamada, para ninguém mexer no padrão dos outros por acidente.
+// O servidor e o navegador usam isto quando a conta/save é antiga e
+// ainda não tem uma categoria (ex.: "glasses", que chegou na v8).
+function freshOwned() {
+  return { fur: ["branco", "marrom"], hair: ["nenhum"], eyes: ["castanho"], ears: ["compridas"], hat: ["nenhum"], clothes: ["nenhuma"], wings: ["nenhuma"], glasses: ["nenhum"] };
+}
 
 const CATALOG = {
   fur: FUR_COLORS,
@@ -92,6 +121,7 @@ const CATALOG = {
   hat: HATS,
   clothes: CLOTHES,
   wings: WINGS,
+  glasses: GLASSES,
 };
 
 function findItem(category, id) {
@@ -101,8 +131,8 @@ function findItem(category, id) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { FUR_COLORS, HAIR_STYLES, EYE_COLORS, EAR_SHAPES, HATS, CLOTHES, WINGS, SHAMAN_ITEMS, SHAMAN_LIMITS, DEFAULT_APPEARANCE, CATALOG, findItem };
+  module.exports = { FUR_COLORS, HAIR_STYLES, EYE_COLORS, EAR_SHAPES, HATS, CLOTHES, GLASSES, WINGS, SHAMAN_ITEMS, SHAMAN_LIMITS, DEFAULT_APPEARANCE, freshOwned, CATALOG, findItem };
 }
 if (typeof window !== "undefined") {
-  window.TOCA_ITEMS = { FUR_COLORS, HAIR_STYLES, EYE_COLORS, EAR_SHAPES, HATS, CLOTHES, WINGS, SHAMAN_ITEMS, SHAMAN_LIMITS, DEFAULT_APPEARANCE, CATALOG, findItem };
+  window.TOCA_ITEMS = { FUR_COLORS, HAIR_STYLES, EYE_COLORS, EAR_SHAPES, HATS, CLOTHES, GLASSES, WINGS, SHAMAN_ITEMS, SHAMAN_LIMITS, DEFAULT_APPEARANCE, freshOwned, CATALOG, findItem };
 }

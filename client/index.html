@@ -167,8 +167,16 @@ try {
   if (raw) { const parsed = JSON.parse(raw); if (parsed.appearance) save = parsed; }
 } catch (e) { /* sem localStorage: segue com o padrão */ }
 if (!save.owned) {
-  save.owned = { fur: ["branco", "marrom"], hair: ["nenhum"], eyes: ["castanho"], ears: ["compridas"], hat: ["nenhum"], clothes: ["nenhuma"], wings: ["nenhuma"] };
+  save.owned = window.TOCA_ITEMS.freshOwned();
 }
+// Save antigo (de antes de uma categoria nova, ex.: "glasses" da v8):
+// completa as categorias que faltam, senão o botão de comprar quebra
+// no push e a aparência fica sem o campo.
+for (const cat of Object.keys(window.TOCA_ITEMS.CATALOG)) {
+  if (!Array.isArray(save.owned[cat])) save.owned[cat] = window.TOCA_ITEMS.freshOwned()[cat];
+  if (save.appearance[cat] === undefined) save.appearance[cat] = window.TOCA_ITEMS.DEFAULT_APPEARANCE[cat];
+}
+persist();
 window._myAppearance = save.appearance;
 let myCarrots = 0;
 let joined = false;
@@ -187,7 +195,7 @@ window.syncShopSave = function (owned, appearance) {
   persist();
 };
 
-const CATEGORY_NAMES = { fur: "Cor do pelo", hair: "Cabelo", eyes: "Cor dos olhos", ears: "Orelhas", hat: "Chapéu", clothes: "Roupinha", wings: "Asas (voam!)" };
+const CATEGORY_NAMES = { fur: "Cor do pelo", hair: "Cabelo", eyes: "Cor dos olhos", ears: "Orelhas", hat: "Chapéu", clothes: "Roupinha", wings: "Asas (voam!)", glasses: "Óculos" };
 
 function itemButton(cat, item) {
   const owned = (save.owned[cat] || []).includes(item.id);

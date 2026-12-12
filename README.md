@@ -32,6 +32,14 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 
 A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
 
+## Novidades da v8 — roupas refeitas, lacinhos, óculos e auréola de anjo
+
+- **Roupas refeitas:** as roupas antigas quase não apareciam (ficavam escondidas dentro do corpo do coelho) — agora todas têm detalhe próprio e ficam por cima do corpo: **Camiseta Azul** com listra branca e bolsinho, **Vestido de Festa** (o antigo "Vestido Rosa", mesmo preço) com saia rodada, cintura dourada e lacinho no peito, **Casaco Verde** com gola creme e 3 botões, **Fantasia de Super-Coelho** com emblema dourado no peito e capa. Nada saiu da loja: quem já tinha comprado uma roupa continua com ela. Novas: **Pijama Azul** (5, com estrelinhas) e **Fantasia de Abelha** (6, listras pretas e anteninhas).
+- **Lacinhos (chapéu):** Lacinho Rosa (2), Lacinho Azul (3) e Lacinho Vermelho (3) — no topo da cabeça, ao lado da orelha.
+- **Óculos (categoria nova):** Óculos Redondos (3), Óculos de Sol (4, com lente escura) e Óculos de Coração (5, rosa) — vestem sobre os olhos, sem mudar a cor deles.
+- **Auréola de Anjo (chapéu):** anel dourado brilhante flutuando sobre a cabeça (5) — não tapa o rosto.
+- **Conta antiga:** quem já tinha conta continua com tudo — a categoria nova de óculos chega com o "Sem óculos" grátis, e as roupas antigas continuam valendo.
+
 ## Novidades da v7 — trampolim empilhável, mapa de 2 min, lounge com chat, telão e emotes
 
 - **Mapa dura 2 minutos:** era 60 s por mapa, agora são 120 s. A regra de terminar 15 s depois do primeiro entrar na toca continua.
@@ -94,8 +102,9 @@ Tudo pago **só com cenouras** (a moeda do jogo, ganha jogando). Nada de dinheir
 | Cabelo | Sem cabelo (grátis), Topete (2), Franja (2), Moicano (3), Cabelo comprido (3), Trancinhas (4) |
 | Cor dos olhos | Castanho (grátis), Azul (2), Verde (2), Âmbar (3), Violeta (3) |
 | Orelhas | Compridas (grátis), Caídas (2), Curtinhas (2), Uma dobrada (3) |
-| Chapéu | Sem chapéu (grátis), Festa (2), Palha (3), Boné Vermelho (4), Cartola (5), Coroa Dourada (10) |
-| Roupinha | Sem roupinha (grátis), Camiseta Azul (3), Vestido Rosa (4), Casaco Verde (5), Fantasia de Super-Coelho (8) |
+| Chapéu | Sem chapéu (grátis), Festa (2), Palha (3), Boné Vermelho (4), Cartola (5), Coroa Dourada (10), Lacinho Rosa (2), Lacinho Azul (3), Lacinho Vermelho (3), Auréola de Anjo (5) |
+| Roupinha | Sem roupinha (grátis), Camiseta Azul (3), Vestido de Festa (4), Casaco Verde (5), Fantasia de Super-Coelho (8), Pijama Azul (5), Fantasia de Abelha (6) |
+| Óculos | Sem óculos (grátis), Redondos (3), De Sol (4), De Coração (5) |
 | Asas | Sem asas (grátis), Brancas (6), Borboleta (8) — **com asas, segure ESPAÇO para voar** |
 
 Comprar gasta cenouras, mas **não diminui os pontos do ranking**. Os itens comprados ficam salvos no navegador do jogador.

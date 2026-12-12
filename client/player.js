@@ -94,6 +94,51 @@ function buildRabbit(appearance, isShaman) {
   nose.position.set(0, headY - 0.04, headZ + 0.23);
   group.add(nose);
 
+  // óculos (v8): vestem SOBRE os olhos — a cor dos olhos continua a mesma.
+  const glasses = appearance.glasses || "nenhum";
+  if (glasses !== "nenhum") {
+    const eyeY = headY + 0.04, eyeZ = headZ + 0.225;
+    const frameColor = glasses === "coracao" ? "#d6336c" : "#222222";
+    for (const side of [-1, 1]) {
+      if (glasses === "coracao") {
+        // lente em forma de coração: duas bolinhas + pontinha para baixo
+        const heart = new THREE.Group();
+        const lobeGeo = new THREE.SphereGeometry(0.035, 10, 10);
+        const l1 = new THREE.Mesh(lobeGeo, mat("#ff5d8f"));
+        l1.position.set(-0.028, 0.02, 0);
+        const l2 = new THREE.Mesh(lobeGeo, mat("#ff5d8f"));
+        l2.position.set(0.028, 0.02, 0);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.07, 4), mat("#ff5d8f"));
+        tip.position.set(0, -0.03, 0);
+        tip.rotation.x = Math.PI; // ponta para baixo
+        tip.rotation.y = Math.PI / 4;
+        heart.add(l1); heart.add(l2); heart.add(tip);
+        heart.position.set(side * 0.09, eyeY, eyeZ);
+        group.add(heart);
+      } else {
+        // armação redonda em volta de cada olho
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.011, 8, 20), mat(frameColor));
+        ring.position.set(side * 0.09, eyeY, eyeZ);
+        group.add(ring);
+        if (glasses === "sol") {
+          // lente escura (óculos de sol)
+          const lens = new THREE.Mesh(new THREE.CircleGeometry(0.058, 20), new THREE.MeshStandardMaterial({ color: 0x111111, transparent: true, opacity: 0.9 }));
+          lens.position.set(side * 0.09, eyeY, eyeZ - 0.004);
+          group.add(lens);
+        }
+      }
+      // haste até a orelha
+      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.012, 0.012), mat(frameColor));
+      temple.position.set(side * 0.19, eyeY + 0.01, headZ + 0.12);
+      temple.rotation.y = -side * 0.5;
+      group.add(temple);
+    }
+    // ponte entre as duas lentes
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.014, 0.014), mat(frameColor));
+    bridge.position.set(0, eyeY + 0.015, eyeZ);
+    group.add(bridge);
+  }
+
   // cabelo
   const hairColor = "#5b3a1e";
   const hair = appearance.hair || "nenhum";
@@ -155,29 +200,134 @@ function buildRabbit(appearance, isShaman) {
       spike.position.set(Math.cos(a) * 0.14, 1.0, 0.28 + Math.sin(a) * 0.14);
       group.add(spike);
     }
+  } else if (hat === "laco-rosa" || hat === "laco-azul" || hat === "laco-vermelho") {
+    // lacinho no topo da cabeça, ao lado da orelha esquerda
+    const bowColor = hat === "laco-rosa" ? "#ff5d8f" : hat === "laco-azul" ? "#3a86ff" : "#d62828";
+    const bow = new THREE.Group();
+    const loopGeo = new THREE.SphereGeometry(0.07, 12, 12);
+    const loopL = new THREE.Mesh(loopGeo, mat(bowColor));
+    loopL.scale.set(1, 0.75, 0.45);
+    loopL.position.set(-0.07, 0, 0);
+    loopL.rotation.z = 0.5;
+    const loopR = new THREE.Mesh(loopGeo, mat(bowColor));
+    loopR.scale.set(1, 0.75, 0.45);
+    loopR.position.set(0.07, 0, 0);
+    loopR.rotation.z = -0.5;
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), mat(bowColor));
+    bow.add(loopL); bow.add(loopR); bow.add(knot);
+    bow.position.set(-0.13, headY + 0.26, headZ);
+    bow.rotation.x = -0.2;
+    group.add(bow);
+  } else if (hat === "aureola") {
+    // auréola de anjo: anel dourado brilhante flutuando sobre a cabeça,
+    // acima das orelhas, sem tapar o rosto
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.16, 0.02, 10, 28),
+      new THREE.MeshStandardMaterial({ color: 0xffd23e, emissive: 0xffb703, emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.3 })
+    );
+    halo.rotation.x = Math.PI / 2; // deitado, como um anel flutuando
+    halo.position.set(0, headY + 0.66, headZ);
+    group.add(halo);
   }
 
-  // roupinha
+  // roupinha (v8: desenhos mais caprichados — cada roupa tem detalhe
+  // próprio. As roupas têm escala z 1,15 para ficarem por cima do corpo:
+  // o corpo tem a frente em z ≈ 0,40 e as roupas antigas (raio 0,34)
+  // ficavam escondidas dentro dele — por isso quase não apareciam.)
   const clothes = appearance.clothes || "nenhuma";
   if (clothes === "camiseta") {
     const shirt = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.26, 16), mat("#3a86ff"));
+    shirt.scale.set(1, 1, 1.15);
     shirt.position.set(0, bodyY, 0);
     group.add(shirt);
+    // listra branca no peito + bolsinho
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.355, 0.355, 0.06, 16), mat("#ffffff"));
+    stripe.scale.set(1, 1, 1.18);
+    stripe.position.set(0, bodyY + 0.05, 0);
+    group.add(stripe);
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, 0.02), mat("#ffffff"));
+    pocket.position.set(-0.12, bodyY + 0.06, 0.42);
+    group.add(pocket);
   } else if (clothes === "vestido") {
-    const dress = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.5, 16), mat("#ff8fa3"));
-    dress.position.set(0, bodyY - 0.1, 0);
-    group.add(dress);
+    // Vestido de Festa: saia rodada, cintura dourada e lacinho no peito
+    const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.52, 16), mat("#ff8fa3"));
+    skirt.position.set(0, bodyY - 0.1, 0);
+    group.add(skirt);
+    const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.22, 16), mat("#ff5d8f"));
+    bodice.scale.set(1, 1, 1.15);
+    bodice.position.set(0, bodyY + 0.14, 0);
+    group.add(bodice);
+    const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.05, 16), mat("#ffd23e", { metalness: 0.5, roughness: 0.4 }));
+    waist.scale.set(1, 1, 1.18);
+    waist.position.set(0, bodyY + 0.03, 0);
+    group.add(waist);
+    const bow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), mat("#ff5d8f"));
+    bow.scale.set(1.6, 0.8, 0.6);
+    bow.position.set(0, bodyY + 0.16, 0.38);
+    group.add(bow);
   } else if (clothes === "casaco") {
     const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.32, 16), mat("#2d9d5f"));
+    coat.scale.set(1, 1, 1.15);
     coat.position.set(0, bodyY, 0);
     group.add(coat);
+    // gola creme + 3 botões na frente
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.08, 16), mat("#fff3d6"));
+    collar.scale.set(1, 1, 1.15);
+    collar.position.set(0, bodyY + 0.16, 0);
+    group.add(collar);
+    for (let i = 0; i < 3; i++) {
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), mat("#5b3a1e"));
+      btn.position.set(0, bodyY + 0.08 - i * 0.09, 0.43);
+      group.add(btn);
+    }
   } else if (clothes === "super") {
     const suit = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.26, 16), mat("#3a86ff"));
+    suit.scale.set(1, 1, 1.15);
     suit.position.set(0, bodyY, 0);
     const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), mat("#d62828", { side: THREE.DoubleSide }));
-    cape.position.set(0, bodyY + 0.13, -0.36);
+    cape.position.set(0, bodyY + 0.13, -0.42);
     cape.rotation.x = 0.25;
     group.add(suit); group.add(cape);
+    // emblema dourado no peito
+    const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), new THREE.MeshStandardMaterial({ color: 0xffd23e, metalness: 0.6, roughness: 0.3 }));
+    emblem.position.set(0, bodyY + 0.06, 0.42);
+    group.add(emblem);
+  } else if (clothes === "pijama") {
+    // Pijama Azul: macio, com estrelinhas brancas e golinha
+    const pj = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.28, 16), mat("#7ec8e3"));
+    pj.scale.set(1, 1, 1.15);
+    pj.position.set(0, bodyY, 0);
+    group.add(pj);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.06, 16), mat("#ffffff"));
+    collar.scale.set(1, 1, 1.15);
+    collar.position.set(0, bodyY + 0.15, 0);
+    group.add(collar);
+    for (const [sx, sy] of [[-0.12, 0.08], [0.12, 0.02], [0, -0.06]]) {
+      const star = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), mat("#ffffff"));
+      star.position.set(sx, bodyY + sy, 0.42);
+      group.add(star);
+    }
+  } else if (clothes === "abelha") {
+    // Fantasia de Abelha: amarelo com 2 listras pretas + anteninhas
+    const bee = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.28, 16), mat("#ffd23e"));
+    bee.scale.set(1, 1, 1.15);
+    bee.position.set(0, bodyY, 0);
+    group.add(bee);
+    for (const sy of [0.06, -0.06]) {
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.355, 0.355, 0.05, 16), mat("#222222"));
+      stripe.scale.set(1, 1, 1.18);
+      stripe.position.set(0, bodyY + sy, 0);
+      group.add(stripe);
+    }
+    for (const side of [-1, 1]) {
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 6), mat("#222222"));
+      ant.position.set(side * 0.08, headY + 0.32, headZ);
+      ant.rotation.z = -side * 0.3;
+      group.add(ant);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), mat("#ffd23e"));
+      tip.position.set(side * 0.105, headY + 0.39, headZ);
+      group.add(tip);
+    }
   }
 
   // asas (voam de verdade: segure ESPAÇO para subir)
