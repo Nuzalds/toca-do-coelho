@@ -11,44 +11,44 @@ test("empilhar: caixa sobre caixa, caixa sobre tábua, tábua sobre caixa", () =
   const plats = [];
   // 1ª caixa no chão
   let p = shaman.placeOn(objects, plats, "caixa", 1, 1);
-  assert.deepEqual(p, { bottom: 0, top: 1.0 });
+  assert.deepEqual(p, { bottom: 0, top: 1.0, ridesBalloon: null });
   objects.push({ id: 1, item: "caixa", x: 1, z: 1, ...p });
   // 2ª caixa no mesmo lugar: apoia na 1ª
   p = shaman.placeOn(objects, plats, "caixa", 1.1, 1);
-  assert.deepEqual(p, { bottom: 1.0, top: 2.0 });
+  assert.deepEqual(p, { bottom: 1.0, top: 2.0, ridesBalloon: null });
   objects.push({ id: 2, item: "caixa", x: 1.1, z: 1, ...p });
   // tábua em cima da pilha de 2 caixas
   p = shaman.placeOn(objects, plats, "tabua", 1, 1);
-  assert.deepEqual(p, { bottom: 2.0, top: 2.2 });
+  assert.deepEqual(p, { bottom: 2.0, top: 2.2, ridesBalloon: null });
   // tábua no chão, longe de tudo
   p = shaman.placeOn(objects, plats, "tabua", -5, -5);
-  assert.deepEqual(p, { bottom: 0, top: 0.2 });
+  assert.deepEqual(p, { bottom: 0, top: 0.2, ridesBalloon: null });
   objects.push({ id: 3, item: "tabua", x: -5, z: -5, ...p });
   // caixa em cima da tábua
   p = shaman.placeOn(objects, plats, "caixa", -5, -5);
-  assert.deepEqual(p, { bottom: 0.2, top: 1.2 });
+  assert.deepEqual(p, { bottom: 0.2, top: 1.2, ridesBalloon: null });
   // caixa longe de tudo começa no chão
   p = shaman.placeOn(objects, plats, "caixa", 5, 5);
-  assert.deepEqual(p, { bottom: 0, top: 1.0 });
+  assert.deepEqual(p, { bottom: 0, top: 1.0, ridesBalloon: null });
 });
 
 test("empilhar: tábua apoia na ponta (a tábua tem 3 de comprimento)", () => {
   const objects = [{ id: 1, item: "tabua", x: 0, z: 0, bottom: 0, top: 0.2 }];
   // caixa perto da ponta da tábua (x = 1,4, dentro dos 3,0 de comprimento)
   const p = shaman.placeOn(objects, [], "caixa", 1.4, 0);
-  assert.deepEqual(p, { bottom: 0.2, top: 1.2 });
+  assert.deepEqual(p, { bottom: 0.2, top: 1.2, ridesBalloon: null });
   // caixa fora da tábua (x = 2,0, além da ponta + folga) cai no chão
   const q = shaman.placeOn(objects, [], "caixa", 2.0, 0);
-  assert.deepEqual(q, { bottom: 0, top: 1.0 });
+  assert.deepEqual(q, { bottom: 0, top: 1.0, ridesBalloon: null });
 });
 
 test("empilhar: caixa apoia numa plataforma do mapa (platô da Toca no Alto)", () => {
   const plats = [{ x: 0, z: -7.5, w: 3.4, d: 3.4, top: 3.2 }];
   const p = shaman.placeOn([], plats, "caixa", 0, -7.5);
-  assert.deepEqual(p, { bottom: 3.2, top: 4.2 });
+  assert.deepEqual(p, { bottom: 3.2, top: 4.2, ridesBalloon: null });
   // fora do platô, no chão
   const q = shaman.placeOn([], plats, "caixa", 5, 5);
-  assert.deepEqual(q, { bottom: 0, top: 1.0 });
+  assert.deepEqual(q, { bottom: 0, top: 1.0, ridesBalloon: null });
 });
 
 test("apoio sumiu: a peça de cima DESCE até o apoio que sobrou (não flutua)", () => {

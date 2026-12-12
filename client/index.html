@@ -14,7 +14,7 @@
 <!-- Tela inicial: conta (ou convidado) + personalização do coelho -->
 <div id="startScreen">
   <h1>🐰 Toca do Coelho</h1>
-  <p class="subtitle">Pegue cenouras, entre na toca e vença os 4 mapas!</p>
+  <p class="subtitle">Pegue cenouras, entre na toca e vença os 7 mapas!</p>
   <div id="authBox">
     <label>Seu apelido:
       <input type="text" id="nick" maxlength="16" placeholder="Ex.: Coelhinha" value="" autocomplete="username">
@@ -22,12 +22,51 @@
     <label>Senha da conta:
       <input type="password" id="password" maxlength="64" placeholder="Só para criar conta ou entrar" autocomplete="current-password">
     </label>
+    <label>Pergunta secreta — para recuperar a senha depois:
+      <span class="hint">Qual o nome do seu melhor amigo ou amiga?</span>
+      <input type="text" id="secretAnswer" maxlength="64" placeholder="Ex.: Maria" autocomplete="off">
+    </label>
     <div class="authRow">
       <button id="btnRegister" class="auth">Criar conta</button>
       <button id="btnLogin" class="auth">Entrar</button>
       <button id="btnGuest" class="auth">Jogar como convidado</button>
     </div>
     <p id="authMsg"></p>
+    <p id="totalLine" style="display:none;">🥕 Total de cenouras coletadas: <b id="totalCarrotsStart">0</b></p>
+    <div class="authRow">
+      <button id="btnRankingStart" class="auth">🏆 Ranking</button>
+      <button id="btnForgot" class="auth">Esqueci a senha</button>
+      <button id="btnFriendsStart" class="auth">👥 Amigos</button>
+    </div>
+    <div id="recoveryBox" style="display:none;">
+      <p><b>Esqueci a senha</b> — use o código de recuperação OU responda à pergunta secreta:</p>
+      <label>Apelido:
+        <input type="text" id="recNick" maxlength="16" placeholder="Seu apelido" autocomplete="username">
+      </label>
+      <label>Código de recuperação (8 letras/números):
+        <input type="text" id="recCode" maxlength="8" placeholder="Ex.: K7M2Q9XD" autocomplete="off">
+      </label>
+      <p class="hint">Qual o nome do seu melhor amigo ou amiga?</p>
+      <label>Resposta da pergunta secreta:
+        <input type="text" id="recAnswer" maxlength="64" placeholder="Nome do melhor amigo ou amiga" autocomplete="off">
+      </label>
+      <label>Senha nova (4 a 64 letras):
+        <input type="password" id="recNewPass" maxlength="64" placeholder="Senha nova" autocomplete="new-password">
+      </label>
+      <div class="authRow">
+        <button id="btnRecover" class="auth">Criar senha nova</button>
+      </div>
+      <p id="recMsg"></p>
+    </div>
+    <div id="recoveryCodeBox" style="display:none;">
+      <p><b>🔑 Seu código de recuperação — GUARDE!</b></p>
+      <p>Anote este código num lugar seguro. Com ele (ou com a resposta da pergunta secreta) você cria uma senha nova se esquecer a sua.</p>
+      <p><b id="recoveryCodeText" style="font-size:22px; letter-spacing:2px;"></b></p>
+      <div class="authRow">
+        <button id="btnCopyCode" class="auth">📋 Copiar código</button>
+      </div>
+      <p id="copyMsg"></p>
+    </div>
     <p class="hint" id="accountHint">Com conta, suas cenouras e itens ficam guardados — nada se perde ao recarregar. Sem conta, tudo fica só neste navegador.</p>
   </div>
   <canvas id="preview" width="520" height="220" style="width:100%; border-radius:10px;"></canvas>
@@ -49,14 +88,80 @@
   <p class="hint" style="text-align:center;">🎵 Música: Monkeys Spinning Monkeys — Kevin MacLeod (incompetech.com) — CC BY 3.0</p>
 </div>
 
+<!-- Amigos (v14): adicionar, ver online/offline, convidar para jogar. -->
+<div id="friendsPanel" style="display:none;">
+  <h3>👥 Amigos</h3>
+  <p class="hint">Só amigos podem se convidar para jogar. Nada de e-mail nem dado pessoal — só apelido e se está online.</p>
+  <div id="friendsNeedAccount" style="display:none;">
+    <p>Crie uma conta para adicionar amigos (convidado não tem amigos guardados).</p>
+  </div>
+  <div id="friendsMain">
+    <label>Buscar jogador pelo apelido:
+      <input type="text" id="friendSearch" maxlength="16" placeholder="Ex.: Coelhinha" autocomplete="off">
+    </label>
+    <div class="authRow">
+      <button id="btnFriendAdd" class="auth">➕ Adicionar</button>
+    </div>
+    <p id="friendAddMsg"></p>
+    <h4>Pedidos para você</h4>
+    <div id="friendRequests"><p class="hint">Nenhum pedido por enquanto.</p></div>
+    <h4>Seus amigos</h4>
+    <div id="friendsListBody"><p class="hint">Nenhum amigo ainda — busque pelo apelido e adicione!</p></div>
+  </div>
+  <button id="btnCloseFriends">Fechar</button>
+</div>
+
+<!-- Convite para jogar (v14): "Fulano te convidou para jogar" -->
+<div id="invitePanel" style="display:none;">
+  <h3>🎮 Convite para jogar!</h3>
+  <p id="inviteText"></p>
+  <div class="authRow">
+    <button id="btnInviteAccept" class="auth">✅ Aceitar</button>
+    <button id="btnInviteDecline" class="auth">❌ Recusar</button>
+  </div>
+</div>
+
+<!-- Conta (v13): área da conta — total, código de recuperação e pergunta secreta. -->
+<div id="accountPanel" style="display:none;">
+  <h3>👤 Minha conta</h3>
+  <p>Apelido: <b id="accountNick">—</b></p>
+  <p>🥕 Total de cenouras coletadas: <b id="accountTotal">0</b></p>
+  <div id="accountSetup" style="display:none;">
+    <p><b>Configure a recuperação da senha</b> — sua conta ainda não tem código nem pergunta secreta. Responda e ganhe um código:</p>
+    <p class="hint">Qual o nome do seu melhor amigo ou amiga?</p>
+    <input type="text" id="setupAnswer" maxlength="64" placeholder="Nome do melhor amigo ou amiga" autocomplete="off">
+    <button id="btnSetupRecovery" class="auth">Configurar recuperação</button>
+    <p id="setupMsg"></p>
+  </div>
+  <div id="accountHasRecovery">
+    <p>Recuperação configurada (código + pergunta secreta).</p>
+    <button id="btnMyCode" class="auth">🔑 Meu código de recuperação</button>
+    <p id="myCodeText" style="display:none;">Seu código novo: <b id="myCodeValue" style="font-size:20px; letter-spacing:2px;"></b> — anote, o antigo parou de valer.</p>
+    <button id="btnCopyMyCode" class="auth" style="display:none;">📋 Copiar código</button>
+    <p id="myCodeMsg"></p>
+  </div>
+  <button id="btnCloseAccount">Fechar</button>
+</div>
+
+<!-- Ranking geral (v12): painel por cima de tudo (fora da tela inicial,
+     senão sumia junto com ela quando o jogo começava). -->
+<div id="rankingPanel" style="display:none;">
+  <h3>🏆 Ranking — quem mais coletou cenouras</h3>
+  <div id="rankingBody"></div>
+  <button id="btnCloseRanking">Fechar</button>
+</div>
+
 <!-- HUD do jogo -->
 <div id="hud" style="display:none;">
-  <span id="hudMap">Mapa 1/4</span>
+  <span id="hudMap">Mapa 1/7</span>
   <span id="hudTime">120s</span>
   <span id="hudPoints">0 pts</span>
   <span id="hudCarrots">0 cenouras</span>
   <button id="btnMusic" title="Desligar a música">🔊</button>
   <button id="btnEmotes" title="Emotes: dançar, cantar, emoticons">😀</button>
+  <button id="btnRankingHud" title="Ranking: quem mais coletou cenouras">🏆</button>
+  <button id="btnFriendsHud" title="Amigos: adicionar, ver online e convidar">👥</button>
+  <button id="btnAccount" title="Minha conta: total e recuperação de senha">👤</button>
   <button id="btnShop">🛍️ Loja</button>
   <button id="btnRestart" style="display:none;">🔄 Jogar de novo</button>
 </div>
@@ -69,6 +174,7 @@
   <div id="shopHead">
     <h3>🛍️ Loja — tudo com cenouras, nada de dinheiro de verdade</h3>
     <p>Suas cenouras: <b id="shopCarrots">0</b></p>
+    <p>🥕 Total coletado na vida: <b id="shopTotal">0</b> (não abaixa quando gasta)</p>
     <canvas id="shopPreview" width="300" height="180" style="width:100%; border-radius:10px;"></canvas>
     <p id="tryLabel">Provando: sua aparência atual</p>
     <button id="btnClearTry" class="small">Tirar prova</button>
@@ -100,6 +206,7 @@
   <div id="loungeBoard"></div>
   <p id="loungeCountdown"></p>
   <button id="btnReady">✅ Pronto!</button>
+  <button id="btnRankingLounge" class="auth">🏆 Ranking</button>
   <h4>💬 Chat</h4>
   <div id="chatLog"></div>
   <div id="chatRow">
@@ -154,6 +261,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.149.0/three.min.js"></script>
 <script src="/shared/items.js"></script>
 <script src="/shared/physics.js"></script>
+<script src="/client/sounds.js"></script>
 <script src="/client/player.js"></script>
 <script src="/client/world.js"></script>
 <script src="/client/game.js"></script>
@@ -332,8 +440,15 @@ function shopRow(cat, item) {
   return `<div class="shopRow${trying ? " trying" : ""}"><span class="shopName">${item.name}${item.price ? ` — ${item.price} cenouras` : " — grátis"}</span>${state ? `<span class="shopState">${state}</span>` : ""}<button class="try" data-cat="${cat}" data-id="${item.id}">Provar</button>${action}</div>`;
 }
 
+// Total vitalício (v12) na loja: só sobe, nunca abaixa quando gasta.
+window.refreshShopTotal = function () {
+  const el = document.getElementById("shopTotal");
+  if (el) el.textContent = (typeof Game !== "undefined" && Game.myTotalCarrots) || 0;
+};
+
 function refreshShop() {
   document.getElementById("shopCarrots").textContent = myCarrots;
+  refreshShopTotal();
   const el = document.getElementById("shopItems");
   let html = "";
   for (const [cat, list] of Object.entries(window.TOCA_ITEMS.CATALOG)) {
@@ -402,7 +517,10 @@ async function doAuth(kind) {
   msg.textContent = kind === "register" ? "Criando sua conta..." : "Entrando...";
   const ok = await ensureConnected();
   if (!ok) { msg.textContent = "Não consegui conectar ao servidor. Recarregue a página."; return; }
-  TocaSocket.send({ type: kind, nickname: nick, password });
+  // Criar conta (v13): a pergunta secreta vai junto (obrigatória).
+  const payload = { type: kind, nickname: nick, password };
+  if (kind === "register") payload.secretAnswer = document.getElementById("secretAnswer").value;
+  TocaSocket.send(payload);
 }
 
 // O servidor avisa se o cadastro existe: sem banco, os botões de conta
@@ -433,15 +551,195 @@ window.onAuthResult = function (data) {
   persist();
   window._myAppearance = save.appearance;
   if (data.carrots !== undefined && data.carrots !== null) { myCarrots = data.carrots; refreshShop(); }
+  // Total vitalício (v12): mostra na tela inicial depois de entrar.
+  if (data.totalCarrots !== undefined && data.totalCarrots !== null) {
+    if (typeof Game !== "undefined") Game.myTotalCarrots = data.totalCarrots;
+    document.getElementById("totalCarrotsStart").textContent = data.totalCarrots;
+    document.getElementById("totalLine").style.display = "block";
+  }
+  // Código de recuperação (v13): ao criar a conta, mostra UMA VEZ para
+  // anotar (com botão de copiar). O jogo NÃO entra sozinho nesse caso —
+  // a pessoa anota o código e clica em "Jogar" quando estiver pronta.
+  // Conta antiga: avisa para configurar na área da conta — o jogo entra
+  // mesmo assim.
+  if (data.recoveryCode) {
+    showRecoveryCode(data.recoveryCode);
+    msg.textContent = "Conta criada! Anote o código de recuperação acima e clique em Jogar.";
+    document.getElementById("secretAnswer").value = "";
+  }
+  window._needsRecoverySetup = data.needsRecoverySetup === true;
+  if (data.needsRecoverySetup) {
+    msg.textContent = (data.reason || "") + " Sua conta ainda não tem recuperação de senha — configure na área da conta (👤) para não perder a senha!";
+  }
   renderCustomize();
   if (Game.previewMode) refreshPreview(save.appearance);
-  joinGame(); // entrou na conta: já vai direto para o jogo
+  // Entrou na conta: já vai direto para o jogo — EXCETO ao criar conta,
+  // que mostra o código de recuperação primeiro (a pessoa clica em Jogar).
+  if (!data.recoveryCode) joinGame();
 };
+
+// Mostra o código de recuperação para anotar (com botão de copiar).
+function showRecoveryCode(code) {
+  document.getElementById("recoveryCodeText").textContent = code;
+  document.getElementById("recoveryCodeBox").style.display = "block";
+  document.getElementById("copyMsg").textContent = "";
+}
 
 document.getElementById("btnRegister").onclick = () => doAuth("register");
 document.getElementById("btnLogin").onclick = () => doAuth("login");
 document.getElementById("btnGuest").onclick = () => joinGame();
 document.getElementById("btnJoin").onclick = () => joinGame();
+// Ranking (v12): pede a lista ao servidor e mostra o painel. Vale na
+// tela inicial (antes de entrar) e no lounge — o botão do lounge fica
+// na salinha; o da tela inicial, junto com a conta.
+document.getElementById("btnRankingStart").onclick = async () => {
+  const ok = await ensureConnected();
+  if (!ok) { document.getElementById("authMsg").textContent = "Não consegui conectar ao servidor. Recarregue a página."; return; }
+  if (typeof requestRanking === "function") requestRanking();
+};
+document.getElementById("btnRankingLounge").onclick = () => { if (typeof requestRanking === "function") requestRanking(); };
+document.getElementById("btnRankingHud").onclick = () => { if (typeof requestRanking === "function") requestRanking(); };
+document.getElementById("btnCloseRanking").onclick = () => { document.getElementById("rankingPanel").style.display = "none"; };
+
+// ---------- recuperação de senha (v13, sem e-mail) ----------
+// "Esqueci a senha": mostra o formulário de recuperação.
+document.getElementById("btnForgot").onclick = () => {
+  const box = document.getElementById("recoveryBox");
+  box.style.display = box.style.display === "none" ? "block" : "none";
+  document.getElementById("recMsg").textContent = "";
+};
+// Copiar o código de recuperação (botão de copiar).
+async function copyText(text, msgEl, okMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    if (msgEl) msgEl.textContent = okMsg;
+  } catch {
+    // Sem permissão de área de transferência: seleciona o texto para copiar à mão.
+    if (msgEl) msgEl.textContent = "Não consegui copiar sozinho — selecione o código e copie à mão.";
+  }
+}
+document.getElementById("btnCopyCode").onclick = () => copyText(
+  document.getElementById("recoveryCodeText").textContent,
+  document.getElementById("copyMsg"), "Código copiado! Guarde num lugar seguro.");
+// Criar senha nova: código OU resposta da pergunta secreta.
+document.getElementById("btnRecover").onclick = async () => {
+  const msg = document.getElementById("recMsg");
+  const nick = document.getElementById("recNick").value.trim();
+  const code = document.getElementById("recCode").value.trim();
+  const answer = document.getElementById("recAnswer").value.trim();
+  const newPassword = document.getElementById("recNewPass").value;
+  if (!nick) { msg.textContent = "Escreva o apelido da conta."; return; }
+  if (!code && !answer) { msg.textContent = "Preencha o código de recuperação OU a resposta da pergunta secreta."; return; }
+  if (!newPassword) { msg.textContent = "Escreva a senha nova."; return; }
+  msg.textContent = "Verificando...";
+  const ok = await ensureConnected();
+  if (!ok) { msg.textContent = "Não consegui conectar ao servidor. Recarregue a página."; return; }
+  TocaSocket.send({ type: "recover", nickname: nick, code, answer, newPassword });
+};
+
+// ---------- amigos (v14) ----------
+// Pede a lista de amigos ao servidor (com online/offline + pedidos).
+window.refreshFriends = async function () {
+  const ok = await ensureConnected();
+  if (!ok) return;
+  TocaSocket.send({ type: "friendsList" });
+};
+// Desenha a lista de amigos e os pedidos recebidos.
+window.renderFriendsList = function (data) {
+  const needAccount = !!data.needAccount;
+  document.getElementById("friendsNeedAccount").style.display = needAccount ? "block" : "none";
+  document.getElementById("friendsMain").style.display = needAccount ? "none" : "block";
+  if (needAccount) return;
+  const reqEl = document.getElementById("friendRequests");
+  if ((data.requests || []).length) {
+    reqEl.innerHTML = data.requests.map((r) =>
+      `<div class="friendRow"><span>👥 ${r.nickname} quer ser seu amigo</span>` +
+      `<button class="auth" data-accept="${r.nickname}">✅ Aceitar</button>` +
+      `<button class="auth" data-decline="${r.nickname}">❌ Recusar</button></div>`
+    ).join("");
+    reqEl.querySelectorAll("[data-accept]").forEach((b) => b.onclick = () => { TocaSocket.send({ type: "friendAccept", nickname: b.dataset.accept }); });
+    reqEl.querySelectorAll("[data-decline]").forEach((b) => b.onclick = () => { TocaSocket.send({ type: "friendDecline", nickname: b.dataset.decline }); });
+  } else {
+    reqEl.innerHTML = `<p class="hint">Nenhum pedido por enquanto.</p>`;
+  }
+  const listEl = document.getElementById("friendsListBody");
+  if ((data.friends || []).length) {
+    listEl.innerHTML = data.friends.map((f) =>
+      `<div class="friendRow"><span>${f.online ? "🟢" : "⚫"} ${f.nickname}</span>` +
+      (f.online ? `<button class="auth" data-invite="${f.nickname}">🎮 Convidar</button>` : `<span class="hint">offline</span>`) +
+      `<button class="auth" data-remove="${f.nickname}">🗑️ Remover</button></div>`
+    ).join("");
+    listEl.querySelectorAll("[data-invite]").forEach((b) => b.onclick = () => { TocaSocket.send({ type: "friendInvite", nickname: b.dataset.invite }); });
+    listEl.querySelectorAll("[data-remove]").forEach((b) => b.onclick = () => { TocaSocket.send({ type: "friendRemove", nickname: b.dataset.remove }); });
+  } else {
+    listEl.innerHTML = `<p class="hint">Nenhum amigo ainda — busque pelo apelido e adicione!</p>`;
+  }
+};
+// Mostra o convite para jogar ("Fulano te convidou para jogar").
+window.showInvite = function (from) {
+  window._inviteFrom = from;
+  document.getElementById("inviteText").textContent = `${from} te convidou para jogar!`;
+  document.getElementById("invitePanel").style.display = "block";
+};
+function openFriendsPanel() {
+  document.getElementById("friendsPanel").style.display = "block";
+  window.refreshFriends();
+}
+document.getElementById("btnFriendsStart").onclick = openFriendsPanel;
+document.getElementById("btnFriendsHud").onclick = openFriendsPanel;
+document.getElementById("btnCloseFriends").onclick = () => { document.getElementById("friendsPanel").style.display = "none"; };
+document.getElementById("btnFriendAdd").onclick = async () => {
+  const msg = document.getElementById("friendAddMsg");
+  const nick = document.getElementById("friendSearch").value.trim();
+  if (!nick) { msg.textContent = "Escreva o apelido de quem você quer adicionar."; return; }
+  msg.textContent = "Enviando pedido...";
+  const ok = await ensureConnected();
+  if (!ok) { msg.textContent = "Não consegui conectar ao servidor. Recarregue a página."; return; }
+  TocaSocket.send({ type: "friendAdd", nickname: nick });
+};
+document.getElementById("btnInviteAccept").onclick = () => {
+  if (window._inviteFrom) TocaSocket.send({ type: "friendInviteAccept", nickname: window._inviteFrom });
+  document.getElementById("invitePanel").style.display = "none";
+};
+document.getElementById("btnInviteDecline").onclick = () => {
+  if (window._inviteFrom) TocaSocket.send({ type: "friendInviteDecline", nickname: window._inviteFrom });
+  document.getElementById("invitePanel").style.display = "none";
+};
+
+// ---------- área da conta (v13) ----------
+// Abre o painel da conta (botão 👤 no HUD): apelido, total e recuperação.
+function openAccountPanel() {
+  document.getElementById("accountNick").textContent = (typeof Game !== "undefined" && Game.myNick) || accountNickname || "—";
+  document.getElementById("accountTotal").textContent = (typeof Game !== "undefined" && Game.myTotalCarrots) || 0;
+  // Sem recuperação (conta antiga): mostra o formulário de configuração.
+  const needsSetup = window._needsRecoverySetup === true;
+  document.getElementById("accountSetup").style.display = needsSetup ? "block" : "none";
+  document.getElementById("accountHasRecovery").style.display = needsSetup ? "none" : "block";
+  document.getElementById("accountPanel").style.display = "block";
+}
+document.getElementById("btnAccount").onclick = openAccountPanel;
+document.getElementById("btnCloseAccount").onclick = () => { document.getElementById("accountPanel").style.display = "none"; };
+// Configurar a recuperação (conta antiga): responde à pergunta e ganha um código.
+document.getElementById("btnSetupRecovery").onclick = async () => {
+  const msg = document.getElementById("setupMsg");
+  const answer = document.getElementById("setupAnswer").value.trim();
+  if (!answer) { msg.textContent = "Responda à pergunta secreta primeiro."; return; }
+  msg.textContent = "Configurando...";
+  const ok = await ensureConnected();
+  if (!ok) { msg.textContent = "Não consegui conectar ao servidor. Recarregue a página."; return; }
+  TocaSocket.send({ type: "setupRecovery", secretAnswer: answer });
+};
+// "Meu código de recuperação": gera um código NOVO (o antigo para de valer).
+document.getElementById("btnMyCode").onclick = async () => {
+  const msg = document.getElementById("myCodeMsg");
+  msg.textContent = "Gerando código novo...";
+  const ok = await ensureConnected();
+  if (!ok) { msg.textContent = "Não consegui conectar ao servidor. Recarregue a página."; return; }
+  TocaSocket.send({ type: "newRecoveryCode" });
+};
+document.getElementById("btnCopyMyCode").onclick = () => copyText(
+  document.getElementById("myCodeValue").textContent,
+  document.getElementById("myCodeMsg"), "Código copiado! Guarde num lugar seguro.");
 
 document.getElementById("btnShop").onclick = () => {
   refreshShop();

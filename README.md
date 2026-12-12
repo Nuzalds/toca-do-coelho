@@ -12,25 +12,89 @@ npm start
 
 Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, só com um apelido.
 
+## Tecnologias
+
+- **JavaScript** — a língua principal do jogo, no servidor e no navegador.
+- **Node.js** — faz o servidor do jogo rodar.
+- **Three.js** — o 3D: coelhos, mapas, toca e cenário.
+- **HTML e CSS** — a tela inicial, os botões, o HUD e a loja.
+- **WebSocket** — o multiplayer em tempo real (todo mundo joga junto).
+- **MongoDB Atlas** — guarda as contas, as cenouras e os itens comprados.
+- **GitHub** — guarda o código e as versões do jogo.
+- **Render** — o servidor na nuvem onde o jogo fica no ar.
+
 ## Como jogar
 
 | Tecla | Ação |
 |---|---|
 | WASD / setas | Andar |
-| ESPAÇO | Pular |
+| ESPAÇO (andando) | Pular para frente, na direção em que está indo |
+| ESPAÇO (parado) | Pular para cima, no lugar |
 | ESPAÇO segurado (com asas) | Voar — sobe até 2,5 de altura |
-| 1, 2, 3, 4 (xamã) | Escolher tábua, caixa, balão ou trampolim |
-| Clique no chão (xamã) | Colocar o item escolhido |
+| ESPAÇO (colado na parede) | Escalar a parede: apertando PULAR várias vezes, sobe pulinho por pulinho (até 2,5 m) |
+| 1, 2, 3, 4 (xamã) | Escolher tábua, caixa, balão ou trampolim (tocar de novo desmarca) |
+| Clique no chão (xamã) | Colocar o item escolhido (sem nada marcado, não coloca nada) |
 
 - **Cenoura = 1 ponto** para quem pegou.
 - **Cenouras fixas, em lugar difícil, e cada jogador pega a sua:** cada mapa tem um número fixo de cenouras — mapa 1 = 1, mapa 2 = 2, mapa 3 = 3, mapa 4 = 4 — cada uma num ponto fixo de difícil acesso (em cima de pedra alta, do outro lado da lava, no fim de um corredor do labirinto, no platô). Nada de cenoura aleatória. Quando um coelho pega uma cenoura, ela só some para ele: os outros ainda podem pegar a MESMA cenoura, cada um ganha o seu ponto. Para entrar na toca é preciso ter pego pelo menos 1 cenoura naquele mapa.
 - **Primeiro a entrar na toca = +2 pontos de bônus.** Quem entra depois conta na ordem de chegada (2º, 3º... até 10º), mas sem o bônus.
-- **Vence quem tiver mais pontos no final dos 4 mapas.** O placar mostra pontos, média de pontos por mapa, chegadas e cenouras — com o líder em destaque.
+- **Vence quem tiver mais pontos no final dos 7 mapas.** O placar mostra pontos, média de pontos por mapa, chegadas e cenouras — com o líder em destaque.
 - **Sala: no máximo 10 jogadores.**
 
-## Os 4 mapas
+## Os 7 mapas
 
 A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
+
+## Novidades da v14 — amigos (adicionar, ver online, convidar para jogar)
+
+- **Adicionar amigo:** no painel "👥 Amigos" (botão no HUD, na tela inicial e no lounge), um campo para buscar jogador pelo apelido e um botão "➕ Adicionar". Isso envia um PEDIDO DE AMIZADE — não adiciona direto: a outra pessoa precisa aceitar (é jogo de criança e não pode estranho sair adicionando ninguém). O jogador recebe o pedido em tempo real, com ✅ Aceitar / ❌ Recusar. Aceito, os dois viram amigos (cada um ganha o outro na lista).
+- **Lista de amigos:** mostra os amigos com o status 🟢 online ou ⚫ offline (o servidor sabe quem está conectado — entra e sai em tempo real), com botão 🗑️ Remover (tira dos dois lados).
+- **Convidar para jogar:** com o amigo ONLINE, o botão "🎮 Convidar" manda um convite; o amigo recebe "Fulano te convidou para jogar" com ✅ Aceitar / ❌ Recusar. Aceitando, os dois entram na MESMA sala para jogar juntos (a sala é única — um servidor = uma sala — então aceitar confirma que já estão juntos). Se o amigo estiver offline, o botão some e o servidor avisa "não está online agora".
+- **Segurança:** só amigos podem se convidar (convidar quem não é amigo é recusado); pedido de amizade recusado some sem avisar nada constrangedor (quem pediu não fica sabendo); convite recusado avisa de leve ("não pode jogar agora"); nada de e-mail, nada de dado pessoal — só apelido e online/offline. Os convites e pedidos chegam em tempo real (WebSocket, como o chat do lounge). Convidado (sem conta) não tem amigos — precisa criar uma conta.
+- Salas continuam com no máximo 10 jogadores.
+
+## Novidades da v13 — recuperação de senha sem e-mail (código + pergunta secreta)
+
+- **Código de recuperação:** ao criar a conta, o jogo mostra um código de 8 letras/números (sem 0, O, 1 e I, que se confundem) e diz para GUARDAR — com botão "📋 Copiar código". O jogo não entra sozinho nesse momento: a pessoa anota o código e clica em "Jogar". No banco fica só o HASH do código (nunca em texto aberto).
+- **Pergunta secreta:** ao criar a conta, a pessoa responde "Qual o nome do seu melhor amigo ou amiga?" (resposta em texto livre). A conferência não diferencia maiúscula/minúscula, tira os espaços das pontas e ignora acento ("João" = "joao"). A resposta também fica só com hash no banco.
+- **"Esqueci a senha" na tela de entrar:** a pessoa digita o apelido + o código de recuperação OU a resposta da pergunta secreta — qualquer um dos dois certos deixa criar uma senha nova (4 a 64 letras, mesmas regras de hoje). A pergunta aparece escrita na tela, para lembrar o que responder. Código ou resposta errados: mensagem clara e a senha não muda.
+- **Segurança:** 5 tentativas erradas travam a recuperação por 15 minutos (mesmo o código certo é recusado enquanto durar a trava). Nada de e-mail em lugar nenhum.
+- **"Meu código de recuperação" (área da conta 👤):** como o código fica só com hash, não dá para mostrar o antigo de novo — o botão gera um código NOVO (o antigo para de valer) para anotar. A área da conta também mostra o apelido e o total de cenouras.
+- **Contas antigas (sem código nem pergunta):** no próximo login, o jogo avisa que falta configurar a recuperação e a área da conta (👤) mostra o formulário para responder à pergunta e ganhar um código. O login normal não muda.
+
+## Novidades da v12 — total vitalício de cenouras e ranking geral
+
+- **Total de cenouras coletadas (vitalício):** cada conta agora guarda quantas cenouras já coletou NA VIDA. Sobe +1 a cada cenoura pegada (a dourada conta como 1 cenoura coletada; os 3 pontos dela são só do placar). Esse número NUNCA ABAIXA quando a pessoa gasta cenouras na loja — a carteira (saldo para gastar) continua diminuindo na compra, como sempre, mas o total só sobe. O bônus de entrar na toca em 1º (+2 na carteira) não conta como cenoura coletada. Convidado (sem conta): o total vale só na sessão.
+- **Contas antigas:** quem já tinha conta antes da v12 começa o total com o saldo atual — não existe histórico de quanto já gastaram, então é a melhor aproximação possível.
+- **🏆 Ranking geral:** botão "🏆 Ranking" na tela inicial, no HUD (durante o jogo) e no lounge — abre a lista dos 10 que mais coletaram cenouras na vida (posição, apelido e total). O servidor só devolve apelido e total — nada de senha nem dado sensível. A sua posição aparece marcada com "(você)".
+- **Onde o total aparece:** na tela inicial depois de entrar ("Total de cenouras: X"), no cabeçalho da loja ("Total coletado na vida: X — não abaixa quando gasta") e no placar do lounge (coluna "Total 🥕").
+
+## Novidades da v11 — mapa de gelo, cenoura dourada e sons
+
+- **Mapa 7 — Lago Congelado:** tema gelo e neve — céu azul claro de inverno, sol branco, neve caindo, pinheiros com neve e montanhas geladas. O chão é GELO DE VERDADE: o coelho desliza (atrito baixo, difícil de parar) — anda devagar e pare antes da beirada, senão ele desliza e cai. Plataformas de gelo subindo em degraus até a toca congelada, no alto. Tem 7 cenouras.
+- **Cenoura dourada:** uma cenoura DOURADA e brilhando em cada mapa, num lugar difícil (na margem da lava, no alto, na plataforma lateral...). Vale **3 pontos** (a normal vale 1) — e conta como cenoura para poder entrar na toca. Dá para reconhecer de longe: dourada, com brilho e um anel de luz pulsando em volta, e um som especial quando pega.
+- **Sons (efeitos sintetizados, sem arquivo nenhum):** pulo, pegar cenoura, pegar cenoura dourada (som especial, mais longo), entrar na toca, vitória no fim da partida e clique de botão. Tudo feito com WebAudio (notinhas geradas na hora, sem baixar música de ninguém). Os sons obedecem ao botão de mudo que já existe (🔊/🔇) — se o som estiver desligado, nada de efeito. E só tocam depois que a jogadora entra no jogo (o navegador não deixa tocar som antes de um toque).
+- O jogo agora tem 7 mapas: o placar mostra a média sobre 7 mapas e o HUD mostra "Mapa X/7". O campeão de cada mapa continua virando o xamã do próximo.
+
+## Novidades da v10 — 2 mapas novos, tábua fina, prego e balão que sobe
+
+- **Mapa 5 — Céu e Nuvens:** céu salmão com nuvens grandes e plataformas altas de terra com grama, subindo em degraus. Os vãos entre as plataformas são grandes demais para o pulo (até 7,6 m) — só dá para atravessar com ponte de tábua fina do xamã. Tem 5 cenouras e a toca no alto, na última plataforma.
+- **Mapa 6 — Noite e Lua:** noite escura, lua cheia grande, estrelas, morcegos e tochas acesas nas plataformas. Plataformas flutuantes em alturas diferentes, subindo até 5,2 m — também muito dependente do xamã. Tem 6 cenouras e a toca no alto.
+- **Tábua fina [5]:** tábua comprida e fina (4,5 m), para construir pontes nos vãos grandes — sólida, dá para andar em cima, empilha e fixa com prego como as outras. Entra no menu do xamã junto com os outros itens (tecla 5).
+- **Tábua fantasma (transparente) para mirar:** quando o xamã escolhe uma tábua (normal ou fina), ela aparece TRANSPARENTE no lugar onde ele está mirando e acompanha o mouse/dedo sem colocar de verdade — dá para testar onde colocar. Ao confirmar (soltar o mouse/dedo), a tábua fica DA COR (sólida, de verdade, no lugar escolhido). Vale no computador e no celular.
+- **Prego no meio (ou na junta):** ao confirmar a tábua, o prego vai NO MEIO dela, prendendo a tábua no lugar. Se tiver uma tábua ENCOSTADA na outra, o prego vai NA JUNTA das duas, unindo as duas tábuas. A tábua pregada fica fixa no lugar (não cai nem se mexe) até sumir no tempo normal — mesmo no alto. O prego aparece cravado na tábua, dá para ver.
+- **Balão que sobe:** ao ser colocado, o balão SAI VOANDO PARA CIMA (sobe 0,7 m por segundo, até 6 m de altura) — antes ele ficava parado. Se uma tábua for colocada em cima dele, ela sobe junto com o balão (dá para subir no alto com ele). O balão continua sumindo no tempo normal (20 s).
+- O jogo agora tem 6 mapas: o placar mostra a média sobre 6 mapas e o HUD mostra "Mapa X/6". O campeão de cada mapa continua virando o xamã do próximo.
+
+## Novidades da v9 — pulo para frente andando, pulo para cima parado
+
+- **Andando + PULAR = salto para frente:** quando o coelho está andando e aperta PULAR, ele salta em arco para a frente, na direção em que está indo — como um coelho de verdade (e inclina o corpinho para frente no salto). O salto sozinho leva ~2,5 m; segurando a direção no ar, chega a ~3,6 m — igual ao pulo de hoje: nenhum salto ficou mais longo do que já era.
+- **Parado + PULAR = salto para cima:** parado, o pulo continua o de sempre — reto para cima, no lugar, sem inclinar. Os dois jeitos valem no teclado (ESPAÇO) e no celular (botão PULAR).
+- **Soltar a tecla no ar não para o salto:** o impulso continua — o coelho não para no meio do ar. Para mirar em coisas pequenas (trampolim, caixinha), dá para corrigir a direção no ar ou saltar de mais longe.
+- **Trampolim:** o impulso do trampolim continua para cima, e o coelho segue indo para frente, mas mais devagar — o resto virou altura.
+- As paredes continuam sólidas sem exceção: o salto não atravessa parede nem cerca, e quem errar a pedra ou a ilha continua queimando/espentando como antes.
+- **Escalada de parede (estilo Transformice):** com o coelho colado na parede pela lateral, segurando a direção para ela e apertando PULAR várias vezes, ele vai subindo pela parede pulinho por pulinho — igual ao ratinho do Transformice. A parede continua sólida (não dá para atravessar) e a borda da arena continua segurando o coelho dentro: subir na cerca não deixa ele escapar. A escalada vai até 2,5 m de altura (igual ao voo das asas) — por isso o platô do mapa 3 (3,2 m) continua só com a ajuda do xamã (ou balão): escalando a cerca do vão atrás do platô, o coelho não alcança o topo. O lado do platô, das pedras e das caixas não é parede: por ali não dá para escalar, só pulando em cima como antes.
+- **Aba do xamã: dá para desmarcar tudo:** tocar de novo no item já marcado (no botão ou na tecla 1–5) desmarca — com nada marcado, o toque/clique no chão não coloca item nenhum. Vale no computador e no celular.
 
 ## Novidades da v8 — roupas refeitas, lacinhos, óculos e auréola de anjo
 

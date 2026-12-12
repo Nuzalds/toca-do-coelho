@@ -228,6 +228,64 @@ function buildBackdrop(map) {
     pines(512, "#2d6a4f", 34, 90, 190);
     pines(512, "#1b4332", 30, 60, 130);
     bird(350, 170, 11); bird(700, 200, 10);
+  } else if (map.id === 5) {
+    // Céu e Nuvens: céu salmão/pêssego, nuvens grandes, plataformas de
+    // terra com grama, como na foto de referência (só o estilo).
+    sky("#f4a988", "#ffd9c0");
+    ctx.fillStyle = "#fff3d6"; ctx.beginPath(); ctx.arc(120, 90, 42, 0, Math.PI * 2); ctx.fill();
+    cloud(200, 130, 95); cloud(480, 80, 80); cloud(760, 150, 90); cloud(920, 70, 70); cloud(340, 220, 65);
+    // plataformas flutuantes ao longe (terra com grama)
+    for (const [x, y, w] of [[180, 330, 110], [520, 280, 130], [850, 340, 100], [360, 400, 90], [680, 420, 110]]) {
+      ctx.fillStyle = "#6a994e";
+      ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#7a5230";
+      ctx.beginPath(); ctx.moveTo(x - w * 0.8, y + 4); ctx.lineTo(x + w * 0.8, y + 4);
+      ctx.lineTo(x, y + w * 0.5); ctx.closePath(); ctx.fill();
+    }
+    bird(300, 200, 12); bird(640, 180, 11); bird(880, 240, 10);
+  } else if (map.id === 6) {
+    // Noite e Lua: céu azul escuro, lua cheia grande, estrelas, nuvens,
+    // tochas e plataformas flutuantes (só o estilo da foto de referência).
+    sky("#0b1e3a", "#16294d");
+    stars(120);
+    // lua cheia grande, à esquerda
+    const g = ctx.createRadialGradient(200, 140, 20, 200, 140, 140);
+    g.addColorStop(0, "rgba(240,240,220,0.5)"); g.addColorStop(1, "rgba(240,240,220,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 512);
+    ctx.fillStyle = "#f5f5dc"; ctx.beginPath(); ctx.arc(200, 140, 72, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(200,200,180,0.6)";
+    ctx.beginPath(); ctx.arc(180, 120, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(220, 160, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(210, 105, 7, 0, Math.PI * 2); ctx.fill();
+    cloud(420, 110, 70); cloud(700, 90, 80); cloud(880, 180, 65);
+    // plataformas flutuantes ao longe (terra com grama, silhueta escura)
+    for (const [x, y, w] of [[300, 330, 110], [620, 290, 120], [880, 350, 95], [450, 410, 90]]) {
+      ctx.fillStyle = "#3a5a3a";
+      ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#4a3220";
+      ctx.beginPath(); ctx.moveTo(x - w * 0.8, y + 4); ctx.lineTo(x + w * 0.8, y + 4);
+      ctx.lineTo(x, y + w * 0.5); ctx.closePath(); ctx.fill();
+    }
+    // morcegos no céu
+    bird(500, 160, 10); bird(560, 200, 9); bird(760, 140, 11);
+  } else if (map.id === 7) {
+    // Lago Congelado: céu azul claro de inverno, sol branco, neve,
+    // pinheiros com neve e montanhas geladas — tudo branquinho e azul.
+    sky("#a8d0e8", "#e8f4fa");
+    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(150, 90, 46, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ctx.beginPath(); ctx.arc(150, 90, 60, 0, Math.PI * 2); ctx.fill();
+    cloud(300, 120, 80); cloud(600, 80, 70); cloud(850, 140, 75); cloud(450, 200, 60);
+    mountain(200, 512, 340, 200, "#cfe8f5");
+    mountain(550, 512, 400, 260, "#a8d0e8");
+    mountain(880, 512, 360, 220, "#cfe8f5");
+    pines(512, "#2d6a4f", 24, 60, 120);
+    // flocos de neve caindo
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    for (let i = 0; i < 60; i++) {
+      ctx.beginPath(); ctx.arc(rnd() * 1024, rnd() * 512, 1.5 + rnd() * 2, 0, Math.PI * 2); ctx.fill();
+    }
+    bird(350, 180, 11); bird(700, 200, 10);
   } else if (map.id === 0) {
     // Lounge: parede quentinha de sala de estar, com um telão grande no
     // meio, luzinhas penduradas e quadros — um lugar de descanso.
@@ -533,10 +591,13 @@ function buildMapGroup(map) {
   const dirt = new THREE.MeshStandardMaterial({ map: dirtTexture() });
   const rockMat = new THREE.MeshStandardMaterial({ map: stoneTexture() });
   const hillTop = new THREE.MeshStandardMaterial({ color: 0x6a994e });
+  const iceTop = new THREE.MeshStandardMaterial({ color: 0xd6eefc, roughness: 0.15, metalness: 0.1 });
+  const iceSide = new THREE.MeshStandardMaterial({ color: 0x9fc8e8, roughness: 0.3 });
   function platformMats() {
-    if (map.id === 2) return [dirt, dirt, topGrass, dirt, dirt, dirt];
+    if (map.id === 2 || map.id === 5 || map.id === 6) return [dirt, dirt, topGrass, dirt, dirt, dirt];
     if (map.id === 3) return [dirt, dirt, hillTop, dirt, dirt, dirt];
     if (map.id === 1) return rockMat;
+    if (map.id === 7) return [iceSide, iceSide, iceTop, iceSide, iceSide, iceSide];
     return new THREE.MeshStandardMaterial({ color: 0xb08954 });
   }
   const platMats = platformMats();
@@ -556,6 +617,28 @@ function buildMapGroup(map) {
     );
     edge.position.set(pl.x, pl.top - 0.04, pl.z);
     g.add(edge);
+  }
+
+  // tochas (mapa 6, Noite e Lua): poste de madeira com chama acesa
+  // (cone emissivo laranja) no topo da plataforma — luz de verdade no
+  // mapa da noite.
+  for (const t of map.torches || []) {
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.09, 1.1, 8),
+      new THREE.MeshStandardMaterial({ color: 0x6b4423 })
+    );
+    pole.position.set(t.x, t.y + 0.55, t.z);
+    pole.castShadow = true;
+    g.add(pole);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.22, 0.55, 10),
+      new THREE.MeshStandardMaterial({ color: 0xff8c1a, emissive: 0xff6d00, emissiveIntensity: 1.2 })
+    );
+    flame.position.set(t.x, t.y + 1.35, t.z);
+    g.add(flame);
+    const glow = new THREE.PointLight(0xff8c1a, 0.7, 5);
+    glow.position.set(t.x, t.y + 1.4, t.z);
+    g.add(glow);
   }
 
   // paredes do labirinto (cerca-viva, 2 de altura — o visual de sempre).
@@ -793,7 +876,10 @@ function buildMapGroup(map) {
   if (map.id !== 0) {
   const hole = map.hole;
   const burrow = new THREE.Group();
-  const moundMat = new THREE.MeshStandardMaterial({ map: dirtTexture(), transparent: true });
+  // Toca congelada (v11, mapa 7): o monte é de gelo/neve, não de terra.
+  const moundMat = map.id === 7
+    ? new THREE.MeshStandardMaterial({ color: 0xd6eefc, roughness: 0.15, metalness: 0.1, transparent: true })
+    : new THREE.MeshStandardMaterial({ map: dirtTexture(), transparent: true });
   const mound = new THREE.Mesh(new THREE.SphereGeometry(1.05, 20, 14), moundMat);
   mound.scale.set(1.35, 0.8, 1.15);
   mound.position.y = 0.28;
@@ -801,9 +887,9 @@ function buildMapGroup(map) {
   mound.receiveShadow = true;
   burrow.add(mound);
   g.userData.occluders.push(mound);
-  // grama no topo do monte
+  // grama no topo do monte (no gelo: floquinhos de neve no lugar)
   for (let i = 0; i < 3; i++) {
-    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.3, 6), tuftMat);
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.3, 6), map.id === 7 ? new THREE.MeshStandardMaterial({ color: 0xffffff }) : tuftMat);
     blade.position.set((rnd() - 0.5) * 0.9, 1.05, -0.3 + (rnd() - 0.5) * 0.4);
     blade.rotation.z = (rnd() - 0.5) * 0.4;
     burrow.add(blade);
@@ -879,6 +965,41 @@ function buildCarrotMesh() {
   return group;
 }
 
+// Cenoura DOURADA (v11): igual à normal, mas DOURADA e brilhando —
+// ninguém confunde. Corpo dourado com brilho (emissivo), folhas
+// douradas e um anel de luz (brilho) em volta, que pulsa no jogo.
+function buildGoldenCarrotMesh() {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.ConeGeometry(0.2, 0.5, 12),
+    new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0xaa7700, emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.3 })
+  );
+  body.rotation.x = Math.PI; // ponta para baixo
+  body.position.y = 0.16;
+  body.castShadow = true;
+  group.add(body);
+  for (let i = -1; i <= 1; i++) {
+    const leaf = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.32, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xaa8800, emissiveIntensity: 0.4 })
+    );
+    leaf.position.set(i * 0.08, 0.55, 0);
+    leaf.rotation.z = -i * 0.4;
+    group.add(leaf);
+  }
+  // anel de brilho em volta (pulsante, ver o loop do jogo)
+  const glow = new THREE.Mesh(
+    new THREE.TorusGeometry(0.34, 0.03, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.85 })
+  );
+  glow.rotation.x = Math.PI / 2;
+  glow.position.y = 0.15;
+  group.add(glow);
+  group.userData.golden = true;
+  group.userData.glow = glow;
+  return group;
+}
+
 // Objeto do xamã (tábua, caixa, balão, trampolim).
 function buildShamanObjectMesh(obj) {
   const group = new THREE.Group();
@@ -888,6 +1009,16 @@ function buildShamanObjectMesh(obj) {
       new THREE.MeshStandardMaterial({ map: woodTexture() })
     );
     plank.position.y = 0.1;
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    group.add(plank);
+  } else if (obj.item === "tabua-fina") {
+    // tábua fina (v10): comprida e fina, para ponte nos vãos grandes
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(4.5, 0.15, 0.5),
+      new THREE.MeshStandardMaterial({ map: woodTexture() })
+    );
+    plank.position.y = 0.075;
     plank.castShadow = true;
     plank.receiveShadow = true;
     group.add(plank);
@@ -933,8 +1064,39 @@ function buildShamanObjectMesh(obj) {
     pad.position.y = 0.3;
     group.add(pad);
   }
+  // prego (v10): ao confirmar a tábua, o prego vai NO MEIO dela, ou NA
+  // JUNTA quando ela encosta em outra tábua — o servidor manda a posição
+  // (obj.nail = {dx, dz}) e o prego aparece cravado ali, segurando a
+  // tábua no lugar (a tábua pregada fica fixa até sumir no tempo normal).
+  if (obj.nail && (obj.item === "tabua" || obj.item === "tabua-fina")) {
+    const h = obj.item === "tabua-fina" ? 0.15 : 0.2;
+    const nailMat = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, metalness: 0.7, roughness: 0.4 });
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 8), nailMat);
+    pin.position.set(obj.nail.dx || 0, h + 0.1, obj.nail.dz || 0);
+    group.add(pin);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 10), nailMat);
+    head.position.set(obj.nail.dx || 0, h + 0.22, obj.nail.dz || 0);
+    group.add(head);
+  }
   // o grupo fica na altura do apoio (obj.bottom): peça empilhada desenha
   // em cima da peça de baixo; no chão, bottom é 0 (como antes).
   group.position.set(obj.x, obj.bottom || 0, obj.z);
+  return group;
+}
+
+// Tábua fantasma (v10): a mesma tábua, TRANSPARENTE, para o xamã mirar
+// onde vai colocar — não é sólida, não entra na colisão nem no servidor.
+function buildGhostPlankMesh(item) {
+  const group = new THREE.Group();
+  const isThin = item === "tabua-fina";
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffd23e, transparent: true, opacity: 0.45, depthWrite: false,
+  });
+  const plank = new THREE.Mesh(
+    new THREE.BoxGeometry(isThin ? 4.5 : 3, isThin ? 0.15 : 0.2, isThin ? 0.5 : 0.8),
+    mat
+  );
+  plank.position.y = isThin ? 0.075 : 0.1;
+  group.add(plank);
   return group;
 }

@@ -81,7 +81,7 @@ test("contas: hello avisa que o cadastro está ativo", async () => {
 test("contas: criar, recusar repetida, entrar com senha errada e certa", async () => {
   const ws = await connect();
 
-  ws.send(JSON.stringify({ type: "register", nickname: "Ana", password: "cenoura123" }));
+  ws.send(JSON.stringify({ type: "register", nickname: "Ana", password: "cenoura123", secretAnswer: "Maria" }));
   const created = await waitFor(ws, (d) => d.type === "registerResult");
   assert.equal(created.ok, true, created.reason);
   assert.equal(created.nickname, "Ana");
@@ -89,12 +89,12 @@ test("contas: criar, recusar repetida, entrar com senha errada e certa", async (
   assert.ok(created.owned.fur.includes("branco"));
 
   // Mesmo apelido, letra diferente: não cria outra conta.
-  ws.send(JSON.stringify({ type: "register", nickname: "ana", password: "outra123" }));
+  ws.send(JSON.stringify({ type: "register", nickname: "ana", password: "outra123", secretAnswer: "Maria" }));
   const dup = await waitFor(ws, (d) => d.type === "registerResult");
   assert.equal(dup.ok, false, "apelido repetido tem que ser recusado");
 
   // Senha curta: recusada.
-  ws.send(JSON.stringify({ type: "register", nickname: "Beto", password: "abc" }));
+  ws.send(JSON.stringify({ type: "register", nickname: "Beto", password: "abc", secretAnswer: "João" }));
   const short = await waitFor(ws, (d) => d.type === "registerResult");
   assert.equal(short.ok, false, "senha curta tem que ser recusada");
 

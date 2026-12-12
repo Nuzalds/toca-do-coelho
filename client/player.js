@@ -410,5 +410,11 @@ function buildRabbit(appearance, isShaman) {
   // dela sem deixar o coelho maior ou menor para sempre (v7, emotes).
   group.userData.baseScale = isShaman ? 1.35 : 1;
 
+  // ordem YXZ (yaw, pitch, roll): o rumo fica no rotation.y e a
+  // inclinação para frente no rotation.x, sem travar nos rumos
+  // leste/oeste. Com a ordem XYZ, o rotateX do pulo (v9) corrompia a
+  // orientação e o coelho ficava deitado de lado depois do salto.
+  group.rotation.order = 'YXZ';
+
   return { group, animated };
 }

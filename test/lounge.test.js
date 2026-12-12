@@ -62,7 +62,7 @@ test("trampolim empilhado impulsiona mais alto que no chão", () => {
 
 // ---------- 3. lounge ----------
 test("lounge não entra na rotação de mapas e tem 4 sofás", () => {
-  assert.strictEqual(MAPS.length, 4);
+  assert.strictEqual(MAPS.length, 7);
   assert.ok(!MAPS.includes(LOUNGE));
   assert.strictEqual(LOUNGE.id, 0);
   assert.strictEqual(LOUNGE.name, "Lounge");

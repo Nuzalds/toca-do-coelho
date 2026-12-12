@@ -35,6 +35,10 @@ const MAPS = [
     carrots: [
       { x: 7, z: -6, y: 0.35 },
     ],
+    // CENOURA DOURADA (v11): uma por mapa, num lugar difícil, vale 3
+    // pontos (a normal vale 1). Cada jogador pega a sua. Fica na margem
+    // norte, pertinho da toca, do outro lado do lago de lava.
+    goldenCarrot: { x: -8.5, z: -6.5, y: 0.35 },
     lava: [
       // lago de lava largo no meio do mapa: não dá para atravessar num pulo só
       { x: -9.5, z: -5.5, w: 19, d: 11 },
@@ -90,6 +94,9 @@ const MAPS = [
       { x: 0, z: -4, y: 2.75 },
       { x: 3, z: -7, y: 2.75 },
     ],
+    // CENOURA DOURADA (v11): na ilha da toca, ao lado da toca — o fim do
+    // caminho de ilhas. Vale 3 pontos.
+    goldenCarrot: { x: 7.2, z: -7.2, y: 2.75 },
     lava: [],
     // ESPINHOS EM TUDO (v5): o chão do mapa 2 é espinhoso — quem encosta
     // perde a cenoura e volta ao início, igual à lava (ver shared/physics
@@ -149,6 +156,9 @@ const MAPS = [
       { x: 6, z: 6, y: 0.35 },
       { x: 0, z: 2, y: 1.35 },
     ],
+    // CENOURA DOURADA (v11): em cima do platô, ao lado da toca — só
+    // chega lá com a ajuda do xamã (ou balão). Vale 3 pontos.
+    goldenCarrot: { x: 1, z: -8.5, y: 3.55 },
     lava: [],
     platforms: [
       // platô mais alto e mais estreito da toca (não dá para subir pulando)
@@ -194,6 +204,9 @@ const MAPS = [
       { x: 7, z: -3, y: 0.35 },
       { x: -4, z: 7, y: 0.35 },
     ],
+    // CENOURA DOURADA (v11): no beco sem saída do noroeste — o canto
+    // mais longe da toca. Vale 3 pontos.
+    goldenCarrot: { x: -8, z: -8, y: 0.35 },
     lava: [],
     platforms: [],
     pits: [],
@@ -230,6 +243,175 @@ const MAPS = [
     ],
     obstacles: [],
     tip: "São 4 cenouras escondidas nos corredores: nordeste, noroeste, leste e sul — e a toca no sudoeste. Cuidado com os becos sem saída!",
+  },
+  {
+    id: 5,
+    name: "Céu e Nuvens",
+    subtitle: "Plataformas altas no céu — só com pontes do xamã dá para atravessar",
+    background: "#f4a988",
+    floorColor: "#f7c8a0",
+    skyColor: "#ffd9c0",
+    sun: { color: 0xfff2cc, intensity: 1.2 },
+    ambient: { color: 0xffffff, intensity: 0.55 },
+    gravity: 22,
+    spawn: { x: 0, z: 8 },
+    hole: { x: 3, z: -7.5, y: 4.6 },
+    // 5 CENOURAS (v10): fixas, uma por plataforma do caminho (A, B, D, E)
+    // e uma na plataforma lateral G. A escada continua: 5 no mapa 5.
+    carrots: [
+      { x: 0, z: 4.5, y: 0.95 },
+      { x: 0, z: -0.5, y: 1.75 },
+      { x: -5.5, z: -4.5, y: 3.35 },
+      { x: 4.5, z: 0.5, y: 2.55 },
+      { x: 0, z: -4.5, y: 4.15 },
+    ],
+    // CENOURA DOURADA (v11): na plataforma C — no meio do caminho, mas
+    // só chega lá com ponte de tábua fina. Vale 3 pontos.
+    goldenCarrot: { x: -5.5, z: -0.5, y: 2.55 },
+    lava: [],
+    // Plataformas 2x2 subindo 0,8 por vez (o pulo de 1,26 alcança), com
+    // vãos de 4 a 5,5 m no centro: os vãos em X (B-C e D-E, 3,5 m de
+    // beira a beira) são maiores que o salto subindo (~3,2 m) — sem ponte
+    // de tábua fina do xamã não dá para atravessar. Os vãos em Z (A-B e
+    // C-D, 2 a 3 m) o coelho pula sozinho, e a tábua fina também ajuda.
+    // Todas as plataformas ficam na "zona segura" (centro a 4 m ou mais
+    // da cerca) ou acima de 3,8 m, para a escalada de parede da v9 (teto
+    // 2,5 m) não virar atalho sem xamã. A toca fica na plataforma F
+    // (topo 4,6).
+    platforms: [
+      { x: 0, z: 4.5, w: 2, d: 2, top: 0.6 },
+      { x: 0, z: -0.5, w: 2, d: 2, top: 1.4 },
+      { x: -5.5, z: -0.5, w: 2, d: 2, top: 2.2 },
+      { x: -5.5, z: -4.5, w: 2, d: 2, top: 3.0 },
+      { x: 0, z: -4.5, w: 2, d: 2, top: 3.8 },
+      { x: 3, z: -7.5, w: 3, d: 3, top: 4.6 },
+      { x: 4.5, z: 0.5, w: 2, d: 2, top: 2.2 },
+    ],
+    pits: [],
+    walls: [
+      // BORDA DA ARENA: a cerca de madeira é a parede (ver mapa 1).
+      { x: -9.7, z: -9.75, w: 19.4, d: 0.1, cerca: true }, // norte
+      { x: -9.7, z: 9.65, w: 19.4, d: 0.1, cerca: true }, // sul
+      { x: -9.75, z: -9.7, w: 0.1, d: 19.4, cerca: true }, // oeste
+      { x: 9.65, z: -9.7, w: 0.1, d: 19.4, cerca: true }, // leste
+    ],
+    obstacles: [],
+    tip: "O céu é alto e os vãos são grandes — só com pontes de tábua fina do xamã dá para atravessar. Peça uma ponte e pule para a próxima nuvem!",
+  },
+  {
+    id: 6,
+    name: "Noite e Lua",
+    subtitle: "Plataformas flutuantes na noite — o xamã constrói o caminho",
+    background: "#0b1e3a",
+    floorColor: "#1a2f4a",
+    skyColor: "#16294d",
+    sun: { color: 0xcfe8ff, intensity: 0.9 },
+    ambient: { color: 0x8fa8c8, intensity: 0.45 },
+    gravity: 22,
+    spawn: { x: 0, z: 8 },
+    hole: { x: 2, z: -7.5, y: 5.2 },
+    // 6 CENOURAS (v10): fixas, uma por plataforma do caminho (A, B, C, D,
+    // E) e uma na lateral G. A escada continua: 6 no mapa 6.
+    carrots: [
+      { x: 0, z: 4.5, y: 1.35 },
+      { x: 4, z: 3, y: 2.35 },
+      { x: -2, z: 1, y: 3.35 },
+      { x: 4, z: -2, y: 4.35 },
+      { x: -3, z: -5, y: 5.35 },
+      { x: 4, z: -1, y: 3.35 },
+    ],
+    // CENOURA DOURADA (v11): na plataforma da toca, ao lado da toca — o
+    // ponto mais alto da noite. Vale 3 pontos.
+    goldenCarrot: { x: 2.5, z: -8, y: 5.55 },
+    lava: [],
+    // Plataformas 2x2 subindo 1,0 por vez (o pulo de 1,26 alcança), com
+    // vãos de 4 a 7,6 m no centro: os vãos maiores (B-C, C-D, D-E) precisam
+    // de DUAS tábuas finas pregadas na junta, ou do balão subindo. Mesma
+    // regra de segurança do mapa 5 (zona segura ou acima de 3,8 m).
+    platforms: [
+      { x: 0, z: 4.5, w: 2, d: 2, top: 1.0 },
+      { x: 4, z: 3, w: 2, d: 2, top: 2.0 },
+      { x: -2, z: 1, w: 2, d: 2, top: 3.0 },
+      { x: 4, z: -2, w: 2, d: 2, top: 4.0 },
+      { x: -3, z: -5, w: 2, d: 2, top: 5.0 },
+      { x: 2, z: -7.5, w: 3, d: 3, top: 5.2 },
+      { x: 4, z: -1, w: 2, d: 2, top: 3.0 },
+    ],
+    // Tochas acesas nas plataformas A, C e F (só enfeite com luz).
+    torches: [
+      { x: 0, z: 4.5, y: 1.0 },
+      { x: -2, z: 1, y: 3.0 },
+      { x: 2, z: -7.5, y: 5.2 },
+    ],
+    pits: [],
+    walls: [
+      // BORDA DA ARENA: a cerca de madeira é a parede (ver mapa 1).
+      { x: -9.7, z: -9.75, w: 19.4, d: 0.1, cerca: true }, // norte
+      { x: -9.7, z: 9.65, w: 19.4, d: 0.1, cerca: true }, // sul
+      { x: -9.75, z: -9.7, w: 0.1, d: 19.4, cerca: true }, // oeste
+      { x: 9.65, z: -9.7, w: 0.1, d: 19.4, cerca: true }, // leste
+    ],
+    obstacles: [],
+    tip: "A noite é escura e as plataformas flutuam longe — o xamã precisa construir pontes de tábua fina (duas pregadas juntas atravessam os vãos maiores) e o balão dele sobe até o céu!",
+  },
+  {
+    id: 7,
+    name: "Lago Congelado",
+    subtitle: "Gelo escorregadio — cuidado para não deslizar para fora do caminho!",
+    background: "#b8d8e8",
+    floorColor: "#dceef7",
+    skyColor: "#a8d0e8",
+    sun: { color: 0xffffff, intensity: 1.1 },
+    ambient: { color: 0xcfe8ff, intensity: 0.5 },
+    gravity: 22,
+    spawn: { x: 0, z: 8 },
+    hole: { x: 0, z: -8, y: 3.2 },
+    slippery: true, // v11: o chão é gelo — o coelho DESLIZA (atrito baixo)
+    // 7 CENOURAS (v11): a escada continua — 7 no mapa 7, uma por
+    // plataforma do caminho em zigue-zague. Os vãos são puláveis, mas no
+    // gelo é difícil parar no lugar certo: o desafio é o deslize.
+    carrots: [
+      { x: 0, z: 5, y: 0.85 },
+      { x: 4, z: 2, y: 1.35 },
+      { x: 0, z: -1, y: 1.85 },
+      { x: 4, z: -3.5, y: 2.35 },
+      { x: 0, z: -6, y: 2.85 },
+      { x: 4, z: -8, y: 3.35 },
+      { x: 0, z: -8, y: 3.55 },
+    ],
+    // CENOURA DOURADA (v11): na plataforma lateral do oeste — fora do
+    // caminho, no gelo liso. Vale 3 pontos.
+    goldenCarrot: { x: -5, z: 0, y: 1.35 },
+    lava: [],
+    // Plataformas de gelo 2x2 subindo 0,5 por vez (o pulo de 1,26
+    // alcança), em zigue-zague. A toca congelada fica na plataforma G
+    // (3x3, topo 3,2). A plataforma H é a lateral do oeste (dourada).
+    platforms: [
+      { x: 0, z: 5, w: 2, d: 2, top: 0.5 },
+      { x: 4, z: 2, w: 2, d: 2, top: 1.0 },
+      { x: 0, z: -1, w: 2, d: 2, top: 1.5 },
+      { x: 4, z: -3.5, w: 2, d: 2, top: 2.0 },
+      { x: 0, z: -6, w: 2, d: 2, top: 2.5 },
+      { x: 4, z: -8, w: 2, d: 2, top: 3.0 },
+      { x: 0, z: -8, w: 3, d: 3, top: 3.2 },
+      { x: -5, z: 0, w: 2, d: 2, top: 1.0 },
+    ],
+    pits: [],
+    walls: [
+      // BORDA DA ARENA: a cerca de madeira é a parede (ver mapa 1).
+      { x: -9.7, z: -9.75, w: 19.4, d: 0.1, cerca: true }, // norte
+      { x: -9.7, z: 9.65, w: 19.4, d: 0.1, cerca: true }, // sul
+      { x: -9.75, z: -9.7, w: 0.1, d: 19.4, cerca: true }, // oeste
+      { x: 9.65, z: -9.7, w: 0.1, d: 19.4, cerca: true }, // leste
+    ],
+    obstacles: [
+      // pinheiros com neve nas bordas (só enfeite, o coelho contorna)
+      { kind: "arvore", x: -8, z: 6, r: 0.6 },
+      { kind: "arvore", x: 8, z: 6, r: 0.6 },
+      { kind: "arvore", x: -8, z: -6, r: 0.6 },
+      { kind: "arvore", x: 8, z: -6, r: 0.6 },
+    ],
+    tip: "O chão é gelo e escorrega de verdade! Ande devagar e pare antes da beirada — no gelo o coelho desliza e não para na hora. A toca congelada fica no fim do caminho!",
   },
 ];
 

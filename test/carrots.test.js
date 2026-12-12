@@ -11,8 +11,8 @@ const logic = require("../server/logic");
 const { MAPS } = require("../server/maps");
 const P = require("../shared/physics");
 
-test("quantidade de cenouras cresce por mapa: 1, 2, 3, 4", () => {
-  assert.deepEqual(MAPS.map((m) => m.carrots.length), [1, 2, 3, 4]);
+test("quantidade de cenouras cresce por mapa: 1, 2, 3, 4, 5, 6, 7", () => {
+  assert.deepEqual(MAPS.map((m) => m.carrots.length), [1, 2, 3, 4, 5, 6, 7]);
   for (let i = 1; i < MAPS.length; i++) {
     assert.ok(MAPS[i].carrots.length > MAPS[i - 1].carrots.length,
       `mapa ${i + 1} tem que ter mais cenouras que o mapa ${i}`);
@@ -25,6 +25,9 @@ test("cenouras em pontos FIXOS e difíceis (as posições são as do mapa)", () 
     2: [[0, -4], [3, -7]], // ilhas 4 e 5, no meio e no fim do caminho
     3: [[-6, 6], [6, 6], [0, 2]], // uma de cada lado + em cima da pedrinha
     4: [[8, -8], [-7, -7], [7, -3], [-4, 7]], // cantos e corredores do labirinto
+    5: [[0, 4.5], [0, -0.5], [-5.5, -4.5], [4.5, 0.5], [0, -4.5]], // uma por plataforma do caminho (A, B, D, G, E)
+    6: [[0, 4.5], [4, 3], [-2, 1], [4, -2], [-3, -5], [4, -1]], // uma por plataforma do caminho (A, B, C, D, E) + lateral G
+    7: [[0, 5], [4, 2], [0, -1], [4, -3.5], [0, -6], [4, -8], [0, -8]], // uma por plataforma do caminho de gelo (A–G)
   };
   for (const m of MAPS) {
     assert.deepEqual(

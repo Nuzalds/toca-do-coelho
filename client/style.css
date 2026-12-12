@@ -112,6 +112,44 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
 #scoreboard th, #scoreboard td { border-bottom: 1px solid #ddd; padding: 5px 8px; text-align: left; }
 #scoreboard tr.leader { background: #fff3bf; font-weight: bold; }
 
+/* Ranking geral (v12): painel central por cima do jogo (e da tela
+   inicial), como o placar de fim de mapa. */
+#rankingPanel {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 70;
+  background: rgba(255,255,255,.97); border: 3px solid #2d6a4f; border-radius: 12px;
+  padding: 16px 22px; min-width: 380px; max-width: 92vw; max-height: 85vh; overflow-y: auto;
+  box-shadow: 0 8px 30px rgba(0,0,0,.4);
+}
+#rankingPanel h3 { margin: 0 0 10px; color: #2d6a4f; }
+#rankingPanel table { border-collapse: collapse; width: 100%; }
+#rankingPanel th, #rankingPanel td { border-bottom: 1px solid #ddd; padding: 5px 8px; text-align: left; }
+#rankingPanel tr.leader { background: #fff3bf; font-weight: bold; }
+#btnCloseRanking { width: 100%; margin-top: 10px; padding: 10px; font-size: 16px; background: #2d9d5f; color: #fff; border: none; border-radius: 10px; cursor: pointer; }
+
+/* Conta (v13): mesmo painel central do ranking. */
+#accountPanel {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 70;
+  background: rgba(255,255,255,.97); border: 3px solid #2d6a4f; border-radius: 12px;
+  padding: 16px 22px; min-width: 380px; max-width: 92vw; max-height: 85vh; overflow-y: auto;
+  box-shadow: 0 8px 30px rgba(0,0,0,.4);
+}
+#accountPanel h3 { margin: 0 0 10px; color: #2d6a4f; }
+#accountPanel input { display: block; margin: 8px 0; padding: 8px; width: 95%; font-size: 16px; }
+#btnCloseAccount { width: 100%; margin-top: 10px; padding: 10px; font-size: 16px; background: #2d9d5f; color: #fff; border: none; border-radius: 10px; cursor: pointer; }
+
+/* Amigos (v14): mesmo painel central do ranking/conta. */
+#friendsPanel, #invitePanel {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 70;
+  background: rgba(255,255,255,.97); border: 3px solid #2d6a4f; border-radius: 12px;
+  padding: 16px 22px; min-width: 380px; max-width: 92vw; max-height: 85vh; overflow-y: auto;
+  box-shadow: 0 8px 30px rgba(0,0,0,.4);
+}
+#friendsPanel h3, #invitePanel h3 { margin: 0 0 10px; color: #2d6a4f; }
+#friendsPanel input { display: block; margin: 8px 0; padding: 8px; width: 95%; font-size: 16px; }
+#btnCloseFriends { width: 100%; margin-top: 10px; padding: 10px; font-size: 16px; background: #2d9d5f; color: #fff; border: none; border-radius: 10px; cursor: pointer; }
+.friendRow { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.friendRow span { flex: 1; }
+
 /* ---------- Lounge (v7): sala de descanso depois do último mapa ---------- */
 #lounge {
   position: absolute; top: 64px; right: 10px; z-index: 55;

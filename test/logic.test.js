@@ -81,15 +81,15 @@ test("loja: sem cenouras não compra; comprando, gasta só a moeda (não o ranki
 test("sala: no máximo 10 jogadores", () => {
   assert.equal(logic.roomIsFull(9), false);
   assert.equal(logic.roomIsFull(10), true);
-  assert.equal(logic.totalMaps(), 4);
+  assert.equal(logic.totalMaps(), 7);
 });
 
-test("4 mapas: toca em posição diferente em cada um", () => {
-  assert.equal(MAPS.length, 4);
+test("7 mapas: toca em posição diferente em cada um", () => {
+  assert.equal(MAPS.length, 7);
   const holes = MAPS.map((m) => `${m.hole.x},${m.hole.z}`);
-  assert.equal(new Set(holes).size, 4);
+  assert.equal(new Set(holes).size, 7);
   for (const m of MAPS) {
-    // v6+cenouras: quantidade cresce por mapa — 1, 2, 3, 4
+    // v6+cenouras: quantidade cresce por mapa — 1, 2, 3, 4, 5, 6, 7
     assert.equal(m.carrots.length, m.id, `mapa ${m.id} tem que ter ${m.id} cenoura(s)`);
     assert.ok(m.spawn, `mapa ${m.id} precisa de spawn`);
   }
@@ -372,7 +372,7 @@ test("lava: pular da pedra a 60 fps não queima (bug da rodada 6)", () => {
   assert.equal(burns(0, 0, 0), true, "no meio da lava, sem pedra, tem que queimar");
 });
 
-test("itens do xamã existem e são 4 ferramentas de ajuda", () => {
+test("itens do xamã existem e são 5 ferramentas de ajuda", () => {
   const ids = SHAMAN_ITEMS.map((i) => i.id);
-  assert.deepEqual(ids, ["tabua", "caixa", "balao", "trampolim"]);
+  assert.deepEqual(ids, ["tabua", "caixa", "balao", "trampolim", "tabua-fina"]);
 });

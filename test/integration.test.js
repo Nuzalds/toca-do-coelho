@@ -144,7 +144,7 @@ test("servidor: entra como convidado, joga, compra e vira de mapa", async () => 
   ws.send(JSON.stringify({ type: "join", nickname: "Ana", appearance: { fur: "branco", hair: "nenhum", eyes: "castanho", ears: "compridas", hat: "nenhum", clothes: "nenhuma", wings: "nenhuma" } }));
   const joined = await waitFor(ws, (d) => d.type === "joined");
   assert.equal(joined.nickname, "Ana");
-  assert.equal(joined.totalMaps, 4);
+  assert.equal(joined.totalMaps, 7);
 
   const mapStart = await waitFor(ws, (d) => d.type === "mapStart");
   assert.equal(mapStart.mapIndex, 0);

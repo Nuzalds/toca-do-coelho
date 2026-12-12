@@ -1,22 +1,26 @@
 // Toca do Coelho — jogo no navegador (Three.js).
 // Câmera e fundo FIXOS (não rolam): só os coelhos se movem.
 // Controles: WASD/setas = andar, ESPAÇO = pular (ou VOAR, com asas: segure
-// ESPAÇO para subir). Xamã: teclas 1-4 escolhem o item, clique no chão coloca.
+// ESPAÇO para subir). Xamã: teclas 1-5 escolhem o item, clique no chão coloca.
+// Tábua (normal ou fina): o fantasma transparente segue o mouse/dedo e
+// soltar confirma (v10).
 
 const Game = {
   scene: null, camera: null, renderer: null,
   map: null, mapGroup: null,
   myNick: null, myRabbit: null, myAnimated: null,
-  pos: { x: 0, y: 0, z: 8, vy: 0, grounded: true },
+  pos: { x: 0, y: 0, z: 8, vy: 0, grounded: true, hopX: 0, hopZ: 1, hopSpeed: 0, hopActive: false, svx: 0, svz: 0 },
   keys: {},
   hasCarrot: false, // visual: mostra a cenoura nas costas do coelho
   takenCarrots: new Set(), // cenouras que EU já peguei neste mapa (coleta por jogador)
   pickedThisMap: 0, // quantas cenouras eu peguei neste mapa
+  myTotalCarrots: 0, // cenouras coletadas NA VIDA (v12): só sobe, nunca abaixa
   enteredHole: false, // já entrei na toca neste mapa (conta uma só vez)
   carriedCarrot: null,
   carrots: new Map(), // id -> {mesh, data}
   remotes: new Map(), // nickname -> {group, animated, x, y, z, tx, ty, tz, emote, isShaman}
   shamanObjects: new Map(), // id -> {mesh, data}
+  ghost: null, // tábua fantasma (v10): {item, x, z, mesh} ou null
   isShaman: false,
   selectedShamanItem: "tabua",
   shamanMenuOpen: false, // o menu do xamã começa recolhido (não tapa o jogo)
@@ -51,7 +55,23 @@ try { Game.musicMuted = localStorage.getItem("toca-do-coelho-music") === "off"; 
 
 const SPEED = 5;
 const JUMP_V = 8;
+// Pulo para frente (v9): velocidade do salto andando (m/s). Com o tempo
+// no ar do pulo (0,73 s), dá ~2,5 m para frente — e com a correção no ar
+// (AIR_STEER) chega a 5 m/s, igual a andar no ar hoje: nenhum salto fica
+// mais longo do que já era. Soltando tudo no ar, o salto encurta até
+// ~1,45 m, para mirar em coisas pequenas sem passar reto por cima delas.
+// No trampolim o impulso vira altura, então o coelho continua indo para
+// frente, mas mais devagar (2,5 m/s).
+const HOP_SPEED = 3.5;
+const AIR_STEER = 1.5;
+const TRAMPOLINE_HOP_SPEED = 2.5;
 const WINGS_MAX_Y = 2.5;
+// Escalada de parede (v9, estilo Transformice): teto da escalada (m). O
+// coelho sobe a parede pulinho por pulinho até aqui — igual ao teto do
+// voo das asas, e abaixo do platô do mapa 3 (3,2): escalando a cerca do
+// vão atrás do platô ele não alcança o topo, então a toca continua só
+// com a ajuda do xamã (ou balão), como manda a regra do mapa 3.
+const WALL_CLIMB_MAX_Y = 2.5;
 // Altura do corpo do coelho para a colisão lateral (orelhas não contam):
 // se o vão da coisa sólida bate nesse corpo, o coelho não passa.
 const RABBIT_HEIGHT = 0.9;
@@ -206,13 +226,14 @@ function setupGameScene(map, appearance) {
   const built = buildRabbit(appearance, Game.isShaman);
   Game.myRabbit = built.group;
   Game.myAnimated = built.animated;
-  Game.pos = { x: map.spawn.x, y: 0, z: map.spawn.z, vy: 0, grounded: true };
+  Game.pos = { x: map.spawn.x, y: 0, z: map.spawn.z, vy: 0, grounded: true, hopActive: false, hopX: 0, hopZ: 1, hopSpeed: 0, svx: 0, svz: 0 };
   Game.myRabbit.position.set(Game.pos.x, 0, Game.pos.z);
   // a câmera começa já no coelho (não atravessa o mapa no 1º quadro)
   Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
   Game.scene.add(Game.myRabbit);
   Game.joined = true;
   startMusic(); // a música só começa depois de entrar no jogo (o navegador só deixa tocar som depois de um toque)
+  if (typeof TocaSounds !== "undefined") TocaSounds.unlock(); // destrava os efeitos sonoros (v11) — já houve um gesto (entrar no jogo)
   document.getElementById("startScreen").style.display = "none";
   document.getElementById("gameContainer").style.display = "block";
   document.getElementById("hud").style.display = "flex";
@@ -239,14 +260,14 @@ function enterLounge(data) {
     setupGameScene(data.map, Game.myAppearance || {});
     // Nasce junto com os outros, em roda no tapete (o servidor já
     // espalhou as posições; a primeira atualização de estado ajusta).
-    Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true };
+    Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true, hopActive: false, hopX: 0, hopZ: 1, hopSpeed: 0, svx: 0, svz: 0 };
     Game.myRabbit.position.set(Game.pos.x, 0, Game.pos.z);
     Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
   } else {
     // A partida acabou e todo mundo foi para o lounge.
     Game.map = data.map;
     loadMap(data.map);
-    Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true };
+    Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true, hopActive: false, hopX: 0, hopZ: 1, hopSpeed: 0, svx: 0, svz: 0 };
     Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
     dropCarriedCarrot();
     Game.hasCarrot = false;
@@ -272,16 +293,42 @@ function updateLoungePanel(board, winner, countdown) {
   if (w) w.textContent = winner ? `🏆 Vencedor da partida: ${winner}!` : "Fim de jogo!";
   const b = document.getElementById("loungeBoard");
   if (b) {
-    let html = `<table><tr><th>#</th><th>Coelho</th><th>Pontos</th><th>Média</th><th>Cenouras</th></tr>`;
+    let html = `<table><tr><th>#</th><th>Coelho</th><th>Pontos</th><th>Média</th><th>Cenouras</th><th>Total 🥕</th></tr>`;
     for (const row of board || []) {
       const medal = row.posicao === 1 ? "👑 " : "";
-      html += `<tr class="${row.posicao === 1 ? "leader" : ""}"><td>${row.posicao}º</td><td>${medal}${row.nickname}</td><td>${row.pontos}</td><td>${row.media}</td><td>${row.cenouras}</td></tr>`;
+      html += `<tr class="${row.posicao === 1 ? "leader" : ""}"><td>${row.posicao}º</td><td>${medal}${row.nickname}</td><td>${row.pontos}</td><td>${row.media}</td><td>${row.cenouras}</td><td>${row.totalCarrots || 0}</td></tr>`;
     }
     html += `</table>`;
+    // Meu total vitalício (v12) no lounge — mesmo que eu não esteja no placar.
+    html += `<p>🥕 Seu total de cenouras coletadas: <b>${Game.myTotalCarrots || 0}</b></p>`;
     b.innerHTML = html;
   }
   updateLoungeCountdown(countdown);
   updateReadyButton();
+}
+
+// RANKING GERAL (v12): mostra a lista dos 10 que mais coletaram
+// cenouras na vida, com a minha posição marcada. O painel fica por cima
+// do jogo e fecha com o botão "Fechar".
+function showRanking(list) {
+  const panel = document.getElementById("rankingPanel");
+  const body = document.getElementById("rankingBody");
+  if (!panel || !body) return;
+  let html = `<table><tr><th>#</th><th>Coelho</th><th>Total de cenouras 🥕</th></tr>`;
+  if (!list.length) html += `<tr><td colspan="3">Ninguém coletou cenoura ainda — seja o primeiro!</td></tr>`;
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    const mine = row.nickname === Game.myNick ? " class=\"leader\"" : "";
+    const medal = i === 0 ? "👑 " : i === 1 ? "🥈 " : i === 2 ? "🥉 " : "";
+    html += `<tr${mine}><td>${i + 1}º</td><td>${medal}${row.nickname}${mine ? " (você)" : ""}</td><td>${row.totalCarrots}</td></tr>`;
+  }
+  html += `</table><p>🥕 Seu total: <b>${Game.myTotalCarrots || 0}</b> cenouras coletadas.</p>`;
+  body.innerHTML = html;
+  panel.style.display = "block";
+}
+
+function requestRanking() {
+  if (typeof TocaSocket !== "undefined") TocaSocket.send({ type: "ranking" });
 }
 
 function updateLoungeCountdown(seconds) {
@@ -392,7 +439,8 @@ function syncCarrots(carrots) {
       existing.mesh.position.set(c.x, c.y, c.z);
       existing.data = c;
     } else {
-      const mesh = buildCarrotMesh();
+      // A dourada (v11) tem malha própria: dourada, brilhando, com anel.
+      const mesh = c.golden ? buildGoldenCarrotMesh() : buildCarrotMesh();
       mesh.position.set(c.x, c.y, c.z);
       Game.scene.add(mesh);
       Game.carrots.set(c.id, { mesh, data: c });
@@ -413,12 +461,20 @@ function syncObjects(objects) {
       Game.scene.add(mesh);
       Game.shamanObjects.set(o.id, { mesh, data: o });
     } else if (existing.data.bottom !== o.bottom || existing.data.top !== o.top) {
-      // A peça DESCEU (a peça de baixo expirou e o apoio sumiu): redesenha
-      // no lugar novo, em vez de deixar a malha antiga flutuando no ar.
-      Game.scene.remove(existing.mesh);
-      const mesh = buildShamanObjectMesh(o);
-      Game.scene.add(mesh);
-      Game.shamanObjects.set(o.id, { mesh, data: o });
+      if (o.item === "balao" || o.ridesBalloon) {
+        // Balão subindo / tábua no balão (v10): a posição é atualizada
+        // quadro a quadro no loop (ver animate) — só guarda o dado novo,
+        // sem redesenhar a malha (senão ela tremia 1x por segundo, a cada
+        // atualização do servidor).
+        existing.data = o;
+      } else {
+        // A peça DESCEU (a peça de baixo expirou e o apoio sumiu): redesenha
+        // no lugar novo, em vez de deixar a malha antiga flutuando no ar.
+        Game.scene.remove(existing.mesh);
+        const mesh = buildShamanObjectMesh(o);
+        Game.scene.add(mesh);
+        Game.shamanObjects.set(o.id, { mesh, data: o });
+      }
     }
   }
   for (const [id, o] of Game.shamanObjects) {
@@ -433,27 +489,119 @@ function solidBoxes() {
   for (const p of Game.map.platforms || []) {
     list.push({ x: p.x, z: p.z, w: p.w, d: p.d, bottom: 0, top: p.top });
   }
+  const P = window.TOCA_PHYSICS;
   for (const o of Game.shamanObjects.values()) {
-    if (o.data.item === "tabua") list.push({ x: o.data.x, z: o.data.z, w: 3, d: 0.8, bottom: o.data.bottom || 0, top: o.data.top });
-    else if (o.data.item === "caixa") list.push({ x: o.data.x, z: o.data.z, w: 1, d: 1, bottom: o.data.bottom || 0, top: o.data.top });
+    // Tábua no balão (v10): o vão sólido sobe com o balão — usa o topo
+    // atual (quadro a quadro), não o topo guardado (que o servidor só
+    // atualiza 1x por segundo).
+    let bottom = o.data.bottom || 0, top = o.data.top;
+    if (o.data.ridesBalloon) {
+      const bal = Game.shamanObjects.get(o.data.ridesBalloon);
+      if (bal) {
+        bottom = P.balloonTopAt(bal.data.placedAt || Date.now(), Date.now()) + Math.sin(Date.now() / 500) * 0.2;
+        top = bottom + (o.data.item === "tabua-fina" ? 0.15 : 0.2);
+      }
+    }
+    if (o.data.item === "tabua") list.push({ x: o.data.x, z: o.data.z, w: 3, d: 0.8, bottom, top });
+    else if (o.data.item === "tabua-fina") list.push({ x: o.data.x, z: o.data.z, w: 4.5, d: 0.5, bottom, top });
+    else if (o.data.item === "caixa") list.push({ x: o.data.x, z: o.data.z, w: 1, d: 1, bottom, top });
     // Trampolim (v7): empilha como as outras — o vão sólido é o da altura
     // onde ele foi colocado (bottom/top do servidor), não o do chão.
-    else if (o.data.item === "trampolim") list.push({ x: o.data.x, z: o.data.z, w: 1.2, d: 1.2, bottom: o.data.bottom || 0, top: o.data.top });
+    else if (o.data.item === "trampolim") list.push({ x: o.data.x, z: o.data.z, w: 1.2, d: 1.2, bottom, top });
   }
   return list;
 }
 
 function allPlatforms() {
   const list = (Game.map.platforms || []).map((p) => ({ x: p.x, z: p.z, w: p.w, d: p.d, top: p.top }));
+  const P = window.TOCA_PHYSICS;
   for (const o of Game.shamanObjects.values()) {
-    const top = o.data.item === "balao" ? 2.2 + Math.sin(Date.now() / 500) * 0.2 : o.data.top;
-    const size = o.data.item === "tabua" ? { w: 3, d: 0.8 } : o.data.item === "caixa" ? { w: 1, d: 1 } : o.data.item === "balao" ? { w: 0.9, d: 0.9 } : { w: 1.2, d: 1.2 };
+    // Balão SOBE (v10): o topo é calculado da idade dele (placedAt), mais
+    // o balanço de sempre (±0,2). Tábua no balão (ridesBalloon) sobe junto
+    // com ele — o topo dela é o topo do balão agora (também com balanço).
+    let top = o.data.top;
+    if (o.data.item === "balao") {
+      top = P.balloonTopAt(o.data.placedAt || Date.now(), Date.now()) + Math.sin(Date.now() / 500) * 0.2;
+    } else if (o.data.ridesBalloon) {
+      const bal = Game.shamanObjects.get(o.data.ridesBalloon);
+      // O topo da tábua é o topo do balão agora + a altura da tábua.
+      const h = o.data.item === "tabua-fina" ? 0.15 : 0.2;
+      if (bal) top = P.balloonTopAt(bal.data.placedAt || Date.now(), Date.now()) + Math.sin(Date.now() / 500) * 0.2 + h;
+    }
+    const size = o.data.item === "tabua" ? { w: 3, d: 0.8 } : o.data.item === "tabua-fina" ? { w: 4.5, d: 0.5 } : o.data.item === "caixa" ? { w: 1, d: 1 } : o.data.item === "balao" ? { w: 0.9, d: 0.9 } : { w: 1.2, d: 1.2 };
     list.push({ x: o.data.x, z: o.data.z, w: size.w, d: size.d, top, kind: o.data.item });
   }
   return list;
 }
 
+// Apoio embaixo do ponto (x, z) no cliente (para o fantasma da tábua):
+// o topo mais alto entre as plataformas do mapa e as peças do xamã.
+function supportTopAtClient(x, z) {
+  let best = 0;
+  for (const p of allPlatforms()) {
+    if (Math.abs(x - p.x) <= p.w / 2 + 0.2 && Math.abs(z - p.z) <= p.d / 2 + 0.2) {
+      if (p.top > best) best = p.top;
+    }
+  }
+  return best;
+}
+
+// Direção do movimento agora (WASD/setas ou D-pad do celular):
+// {x, z} normalizada, ou null se o coelho está parado.
+function moveInputDir() {
+  let dx = 0, dz = 0;
+  if (Game.keys["w"] || Game.keys["arrowup"]) dz -= 1;
+  if (Game.keys["s"] || Game.keys["arrowdown"]) dz += 1;
+  if (Game.keys["a"] || Game.keys["arrowleft"]) dx -= 1;
+  if (Game.keys["d"] || Game.keys["arrowright"]) dx += 1;
+  const len = Math.hypot(dx, dz);
+  if (len === 0) return null;
+  return { x: dx / len, z: dz / len };
+}
+
+// PULAR (v9): ANDANDO, o coelho salta PARA FRENTE, na direção em que está
+// indo — um arco, como um coelho de verdade (o impulso fica guardado em
+// hopX/hopZ e o loop usa ele enquanto o coelho estiver no ar). PARADO, o
+// pulo é o de sempre: reto para cima, no lugar. Com asas, ESPAÇO voa —
+// não pula (o voo é tratado no loop). E COLADO NA PAREDE, o pulo vale
+// também NO AR (escalada estilo Transformice): segurando a direção para
+// a parede e apertando PULAR várias vezes, o coelho sobe pela parede
+// pulinho por pulinho — até o teto da escalada (2,5 m), e a parede
+// continua sólida: ele não atravessa nem sai da arena por causa disso.
+function doJump() {
+  if (hasWings()) return;
+  const dir = moveInputDir();
+  const P = window.TOCA_PHYSICS;
+  // O pulo de parede exige a direção segurada para a parede (sem direção
+  // não há escalada: cair ao lado de uma parede e apertar PULAR no ar,
+  // sem apertar para ela, não dá pulo extra).
+  const wallJump = dir && P.canWallJump(Game.pos.grounded, Game.pos.y, Game.wallClingUntil || 0, Date.now(), WALL_CLIMB_MAX_Y);
+  if (!Game.pos.grounded && !wallJump) return;
+  if (dir) {
+    Game.pos.hopX = dir.x; Game.pos.hopZ = dir.z;
+    Game.pos.hopSpeed = HOP_SPEED; Game.pos.hopActive = true;
+  } else {
+    Game.pos.hopActive = false;
+  }
+  // No pulo de parede a velocidade é limitada para o ápice não passar do
+  // teto da escalada (ver shared/physics.js wallJumpVelocity); no pulo
+  // normal, do chão ou de plataforma, é o pulo cheio de sempre.
+  const gravity = (Game.map && Game.map.gravity) || 22;
+  Game.pos.vy = wallJump ? P.wallJumpVelocity(Game.pos.y, gravity, WALL_CLIMB_MAX_Y, JUMP_V) : JUMP_V;
+  Game.pos.grounded = false;
+  if (typeof TocaSounds !== "undefined") TocaSounds.playJump(); // som de pulo (v11)
+}
+
 function bindKeys() {
+  // Som de clique (v11): qualquer botão clicado faz um "blip" — vale
+  // para o menu do xamã, a loja, o lounge e a tela inicial. O clique no
+  // canvas (colocar item do xamã) não é botão e não faz som.
+  // Fase de CAPTURA (true): o som toca ANTES do botão agir — senão o
+  // botão de mudo desligaria o som antes do "blip" e o clique nele
+  // ficaria mudo.
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("button") && typeof TocaSounds !== "undefined") TocaSounds.playClick();
+  }, true);
   document.addEventListener("keydown", (e) => {
     // Digitando no chat ou no telão: as teclas são texto, não comando do
     // jogo (sem isso, escrever "w" no chat andava o coelho e ESPAÇO pulava).
@@ -463,16 +611,12 @@ function bindKeys() {
     if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
     if (k === " " && Game.joined && !Game.keys._spaceHeld) {
       Game.keys._spaceHeld = true;
-      // pulo (sem asas) — com asas, segurar ESPAÇO voa (tratado no loop)
-      if (!hasWings() && Game.pos.grounded) {
-        Game.pos.vy = JUMP_V;
-        Game.pos.grounded = false;
-      }
+      doJump(); // pulo (sem asas) — com asas, segurar ESPAÇO voa (tratado no loop)
     }
-    if (Game.isShaman && ["1", "2", "3", "4"].includes(k)) {
-      const items = ["tabua", "caixa", "balao", "trampolim"];
-      Game.selectedShamanItem = items[Number(k) - 1];
-      updateShamanMenu();
+    if (Game.isShaman) {
+      const items = window.TOCA_ITEMS ? window.TOCA_ITEMS.SHAMAN_ITEMS : [];
+      const it = items.find((i) => i.key === k);
+      if (it) selectShamanItem(it.id);
     }
   });
   document.addEventListener("keyup", (e) => {
@@ -481,12 +625,57 @@ function bindKeys() {
     Game.keys[k] = false;
     if (k === " ") Game.keys._spaceHeld = false;
   });
-  document.getElementById("game").addEventListener("click", onCanvasClick);
-  // Toque no chão também coloca o item do xamã (celular/tablet).
-  document.getElementById("game").addEventListener("touchstart", (e) => {
+  const canvas = document.getElementById("game");
+  // Xamã (v10): tábua fantasma — o fantasma segue o mouse; soltar o
+  // botão confirma (a tábua fica da cor, com o prego). Item que não é
+  // tábua continua colocando no clique de sempre.
+  canvas.addEventListener("mousemove", (e) => {
+    if (Game.isShaman && Game.joined && isPlankItem(Game.selectedShamanItem)) {
+      const p = groundPoint(e.clientX, e.clientY);
+      if (p) showGhost(p.x, p.z);
+    } else {
+      hideGhost();
+    }
+  });
+  canvas.addEventListener("mousedown", (e) => {
+    if (Game.isShaman && Game.joined && isPlankItem(Game.selectedShamanItem)) {
+      const p = groundPoint(e.clientX, e.clientY);
+      if (p) showGhost(p.x, p.z);
+    }
+  });
+  canvas.addEventListener("mouseup", (e) => {
+    if (!Game.isShaman || !Game.joined || !Game.selectedShamanItem) return;
+    if (isPlankItem(Game.selectedShamanItem)) {
+      const p = groundPoint(e.clientX, e.clientY);
+      if (p) showGhost(p.x, p.z);
+      confirmGhost();
+    } else {
+      placeShamanAt(e.clientX, e.clientY);
+    }
+  });
+  // Toque no chão também coloca o item do xamã (celular/tablet). Com a
+  // tábua: o dedo mostra o fantasma, arrastar move ele, soltar confirma.
+  canvas.addEventListener("touchstart", (e) => {
     e.preventDefault();
     const t = e.changedTouches[0];
-    placeShamanAt(t.clientX, t.clientY);
+    if (Game.isShaman && Game.joined && isPlankItem(Game.selectedShamanItem)) {
+      const p = groundPoint(t.clientX, t.clientY);
+      if (p) showGhost(p.x, p.z);
+    } else {
+      placeShamanAt(t.clientX, t.clientY);
+    }
+  }, { passive: false });
+  canvas.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    if (Game.ghost) {
+      const p = groundPoint(t.clientX, t.clientY);
+      if (p) showGhost(p.x, p.z);
+    }
+  }, { passive: false });
+  canvas.addEventListener("touchend", (e) => {
+    e.preventDefault();
+    if (Game.ghost) confirmGhost();
   }, { passive: false });
 }
 
@@ -511,10 +700,7 @@ function bindTouch() {
   const jumpOn = (e) => {
     e.preventDefault();
     Game.keys[" "] = true;
-    if (!hasWings() && Game.pos.grounded) {
-      Game.pos.vy = JUMP_V;
-      Game.pos.grounded = false;
-    }
+    doJump();
     jump.classList.add("active");
   };
   const jumpOff = (e) => {
@@ -532,13 +718,12 @@ function hasWings() {
   return Game.myAppearance && Game.myAppearance.wings && Game.myAppearance.wings !== "nenhuma";
 }
 
-function onCanvasClick(e) {
-  placeShamanAt(e.clientX, e.clientY);
+function isPlankItem(id) {
+  return id === "tabua" || id === "tabua-fina";
 }
 
-// Xamã coloca o item no ponto do chão tocado/clicado.
-function placeShamanAt(clientX, clientY) {
-  if (!Game.isShaman || !Game.joined) return;
+// Ponto do chão (y=0) sob o mouse/dedo, ou null se o raio não cruzar o plano.
+function groundPoint(clientX, clientY) {
   const rect = Game.renderer.domElement.getBoundingClientRect();
   const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
   const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -547,15 +732,55 @@ function placeShamanAt(clientX, clientY) {
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const point = new THREE.Vector3();
   ray.ray.intersectPlane(plane, point);
-  if (point) {
-    TocaSocket.send({ type: "place", item: Game.selectedShamanItem, x: Math.round(point.x * 10) / 10, z: Math.round(point.z * 10) / 10 });
+  return point ? { x: Math.round(point.x * 10) / 10, z: Math.round(point.z * 10) / 10 } : null;
+}
+
+// Tábua fantasma (v10, estilo Transformice): quando o xamã escolhe uma
+// tábua, ela aparece TRANSPARENTE no lugar onde ele está mirando e vai
+// testando onde colocar (o fantasma acompanha o mouse/dedo sem colocar
+// de verdade). Ao confirmar (soltar o mouse/dedo), a tábua fica DA COR
+// (sólida, de verdade) — e o prego vai no meio dela, ou na junta se
+// estiver encostada em outra tábua (o servidor decide o prego).
+function showGhost(x, z) {
+  if (!Game.isShaman || !Game.joined || !isPlankItem(Game.selectedShamanItem)) { hideGhost(); return; }
+  if (!Game.ghost || Game.ghost.item !== Game.selectedShamanItem) {
+    if (Game.ghost) Game.scene.remove(Game.ghost.mesh);
+    Game.ghost = { item: Game.selectedShamanItem, x, z, mesh: buildGhostPlankMesh(Game.selectedShamanItem) };
+    Game.scene.add(Game.ghost.mesh);
+  }
+  Game.ghost.x = x; Game.ghost.z = z;
+  Game.ghost.mesh.position.set(x, supportTopAtClient(x, z), z);
+}
+
+function hideGhost() {
+  if (!Game.ghost) return;
+  Game.scene.remove(Game.ghost.mesh);
+  Game.ghost = null;
+}
+
+function confirmGhost() {
+  if (!Game.ghost) return;
+  TocaSocket.send({ type: "place", item: Game.ghost.item, x: Game.ghost.x, z: Game.ghost.z });
+  hideGhost();
+}
+
+// Xamã coloca o item no ponto do chão tocado/clicado. Sem nada marcado
+// (v9: tocar de novo no item desmarca tudo), o toque no chão não coloca
+// item nenhum — o xamã só anda e olha o mapa. Tábua (normal ou fina)
+// usa o fantasma (v10) e não entra aqui — confirmar é no mouseup/touchend.
+function placeShamanAt(clientX, clientY) {
+  if (!Game.isShaman || !Game.joined || !Game.selectedShamanItem) return;
+  if (isPlankItem(Game.selectedShamanItem)) return;
+  const p = groundPoint(clientX, clientY);
+  if (p) {
+    TocaSocket.send({ type: "place", item: Game.selectedShamanItem, x: p.x, z: p.z });
   }
 }
 
 function animate() {
-  if (!Game.joined) return;
   requestAnimationFrame(animate);
-  const dt = Math.min(Game.clock.getDelta(), 0.05);
+  const rawDt = Game.clock.getDelta(); // tempo real desde o quadro anterior
+  const dt = Math.min(rawDt, 0.05); // o jogo nunca avança mais que 0,05 s por quadro
   const P = window.TOCA_PHYSICS;
   const map = Game.map;
 
@@ -569,13 +794,49 @@ function animate() {
   if (len > 0) { dx /= len; dz /= len; }
 
   const prevX = Game.pos.x, prevZ = Game.pos.z;
-  let nx = Game.pos.x + dx * SPEED * dt;
-  let nz = Game.pos.z + dz * SPEED * dt;
+  // velocidade lateral (v9): no ar, depois de um pulo ANDANDO, o coelho
+  // segue o impulso para frente do salto — e o jogador só corrige um
+  // pouco a direção no ar (AIR_STEER). Voando com asas, caindo sem ter
+  // pulado, ou no chão, o movimento é o de sempre: andar com as
+  // teclas/D-pad na velocidade normal.
+  const flyingNow = hasWings() && Game.keys[" "];
+  const hopping = Game.pos.hopActive && (Game.pos.vy > 0 || !Game.pos.grounded);
+  let vx, vz;
+  if (flyingNow || !hopping) { vx = dx * SPEED; vz = dz * SPEED; }
+  else { vx = Game.pos.hopX * Game.pos.hopSpeed + dx * AIR_STEER; vz = Game.pos.hopZ * Game.pos.hopSpeed + dz * AIR_STEER; }
+  // Gelo (v11): no gelo o coelho DESLIZA — a velocidade não some quando
+  // solta a tecla, ela vai diminuindo devagar (atrito baixo). E para
+  // andar, ele acelera aos poucos (não sai correndo na hora). No chão
+  // normal, a velocidade é a do input (como sempre). Fora do gelo (ou no
+  // ar/voando), o deslize fica sincronizado com a velocidade — para
+  // quando o coelho pousar no gelo ele continuar deslizando com o impulso
+  // que tinha (ex.: do pulo).
+  if (map.slippery && Game.pos.grounded && !flyingNow && !hopping) {
+    const hasInput = dx !== 0 || dz !== 0;
+    // andando: acelera até a velocidade normal (~0,5 s); parado: o
+    // deslize some devagar (leva ~2 s para parar de vez).
+    const rate = hasInput ? 5 : 0.9;
+    const k = Math.min(1, rate * dt);
+    Game.pos.svx += (vx - Game.pos.svx) * k;
+    Game.pos.svz += (vz - Game.pos.svz) * k;
+    vx = Game.pos.svx; vz = Game.pos.svz;
+  } else {
+    Game.pos.svx = vx; Game.pos.svz = vz;
+  }
+  let nx = Game.pos.x + vx * dt;
+  let nz = Game.pos.z + vz * dt;
   nx = Math.max(-9.5, Math.min(9.5, nx));
   nz = Math.max(-9.5, Math.min(9.5, nz));
   // paredes bloqueiam (labirinto e borda da arena) — em qualquer altura:
   // nem andando, nem pulando, nem voando, nem em cima de caixa empilhada
   // se passa por dentro de parede (ver shared/physics.js hitsWall).
+  // (v9, escalada — CORRIGIDO) o "colado na parede" é o passo TENTADO,
+  // medido ANTES de revertê-lo: a 1ª checagem já volta nx/nz para a
+  // posição atual, então a 2ª checagem testava a posição atual — que nunca
+  // está dentro da parede — e o bloqueio nunca era marcado. Sem isso o
+  // pulo de parede nunca disparava no navegador (só o pulo normal de
+  // 1,26 m, mesmo apertando para a parede sem parar).
+  const stepHitWall = P.stepHitsWall(map, Game.pos.x, Game.pos.z, nx, nz, 0.35);
   if (P.hitsWall(map, nx, Game.pos.z, 0.35)) nx = Game.pos.x;
   if (P.hitsWall(map, nx, nz, 0.35)) nz = Game.pos.z;
   const fixed = P.resolveCircleObstacles(map, nx, nz, 0.35);
@@ -585,10 +846,15 @@ function animate() {
   // perto da cerca (mapa 1) empurrava o coelho para o outro lado da
   // cerca. Por isso a borda e as paredes são checadas DE NOVO depois da
   // empurrada — o coelho nunca termina o passo dentro de parede.
+  // (v9, escalada: se ESTA checagem bloqueou o passo, o coelho está
+  // colado na parede e segurando a direção para ela — é o que permite o
+  // pulo de parede. Só a parede conta aqui: caixa/tábua/plataforma
+  // bloqueiam no solidBlocked abaixo e NÃO deixam o coelho escalar.)
   nx = Math.max(-9.5, Math.min(9.5, nx));
   nz = Math.max(-9.5, Math.min(9.5, nz));
-  if (P.hitsWall(map, nx, Game.pos.z, 0.35)) nx = Game.pos.x;
-  if (P.hitsWall(map, nx, nz, 0.35)) nz = Game.pos.z;
+  let wallBlocked = stepHitWall;
+  if (P.hitsWall(map, nx, Game.pos.z, 0.35)) { nx = Game.pos.x; wallBlocked = true; }
+  if (P.hitsWall(map, nx, nz, 0.35)) { nz = Game.pos.z; wallBlocked = true; }
   // coisas sólidas não se atravessam (v6): caixa, tábua, plataforma do
   // mapa e trampolim bloqueiam o lado — o coelho não é fantasma. Ele só
   // passa por cima quando os pés já estão acima do topo (pulou para subir).
@@ -607,7 +873,24 @@ function animate() {
     if (P.solidBlocked(solids, Game.pos.x, Game.pos.z, nx, Game.pos.z, 0.35, Game.pos.y, RABBIT_HEIGHT)) nx = Game.pos.x;
     if (P.solidBlocked(solids, Game.pos.x, Game.pos.z, nx, nz, 0.35, Game.pos.y, RABBIT_HEIGHT)) nz = Game.pos.z;
   }
+  // No gelo (v11), bater na parede (ou numa peça sólida) para o deslize
+  // naquela direção — senão o coelho ficava empurrando a parede para
+  // sempre, sem o deslize acabar. (No chão normal o deslize já é zero.)
+  if (map.slippery) {
+    if (nx === Game.pos.x) Game.pos.svx = 0;
+    if (nz === Game.pos.z) Game.pos.svz = 0;
+  }
   Game.pos.x = nx; Game.pos.z = nz;
+
+  // Escalada de parede (v9, estilo Transformice): o passo foi bloqueado
+  // pela parede e o jogador continua segurando a direção para ela — o
+  // coelho fica "colado" e nesse tempo o PULAR vale mesmo no ar (ver
+  // doJump). Sem segurar a direção, o passo nem tenta entrar na parede e
+  // não há escalada: cair ao lado de uma parede sem apertar para ela não
+  // dá pulo extra. A janela cobre 3 quadros (ver wallClingWindowMs): num
+  // aparelho lento o intervalo entre quadros passa de 150 ms e a janela
+  // fixa expirava entre um quadro e outro, sem disparar o pulo.
+  if (wallBlocked) Game.wallClingUntil = Date.now() + P.wallClingWindowMs(rawDt * 1000);
 
   // vertical: asas voam, senão gravidade + pulo
   const platforms = allPlatforms();
@@ -615,12 +898,14 @@ function animate() {
   if (hasWings() && Game.keys[" "]) {
     // Voar: segure ESPAÇO para subir (até 2,5 de altura). Se já estiver
     // acima disso (ex.: no platô do mapa 3), o voo só segura a altura.
+    // Voando, o impulso do pulo acaba: o voo é que manda no coelho.
     if (Game.pos.y < WINGS_MAX_Y) {
       Game.pos.y = Math.min(Game.pos.y + 3.5 * dt, WINGS_MAX_Y);
     }
     Game.pos.vy = 0;
     Game.flying = true;
     Game.pos.grounded = false;
+    Game.pos.hopActive = false;
   } else {
     Game.flying = false;
     Game.pos.vy -= map.gravity * dt;
@@ -629,10 +914,22 @@ function animate() {
     if (top !== null) {
       const kind = platforms.find((p) => p.top === top && P.pointInCenteredRect(Game.pos.x, Game.pos.z, p.x, p.z, p.w, p.d));
       Game.pos.y = top;
-      Game.pos.vy = kind && kind.kind === "trampolim" ? 11 : 0;
-      Game.pos.grounded = !(kind && kind.kind === "trampolim");
+      if (kind && kind.kind === "trampolim") {
+        // Trampolim: o impulso é para cima (vy 11) e o coelho continua
+        // indo para frente, mas mais devagar — o resto virou altura.
+        Game.pos.vy = 11;
+        Game.pos.grounded = false;
+        if (Game.pos.hopActive) Game.pos.hopSpeed = TRAMPOLINE_HOP_SPEED;
+      } else {
+        // Pousou: o salto acabou (o próximo pulo decide de novo se vai
+        // para frente ou para cima).
+        Game.pos.vy = 0;
+        Game.pos.grounded = true;
+        Game.pos.hopActive = false;
+      }
     } else if (Game.pos.y <= 0) {
       Game.pos.y = 0; Game.pos.vy = 0; Game.pos.grounded = true;
+      Game.pos.hopActive = false;
     } else {
       Game.pos.grounded = false;
     }
@@ -656,7 +953,9 @@ function animate() {
       Game.lastBurn = now;
       dropCarriedCarrot();
       Game.hasCarrot = false;
-      Game.pos.x = map.spawn.x; Game.pos.z = map.spawn.z; Game.pos.y = 0; Game.pos.vy = 0;
+      Game.pos.x = map.spawn.x; Game.pos.z = map.spawn.z; Game.pos.y = 0; Game.pos.vy = 0; Game.pos.hopActive = false;
+      Game.pos.svx = 0; Game.pos.svz = 0; // volta ao início parado (sem deslize)
+      Game.pos.svx = 0; Game.pos.svz = 0; // volta ao início parado (sem deslize)
       const hazard = inThorns && !inLava ? "espinho" : "lava";
       TocaSocket.send({ type: "burned", hazard });
       toast(hazard === "espinho"
@@ -675,6 +974,11 @@ function animate() {
       Game.takenCarrots.add(id);
       Game.pickedThisMap += 1;
       Game.hasCarrot = true;
+      // Som (v11): a dourada tem som especial e aviso — vale 3 pontos!
+      if (typeof TocaSounds !== "undefined") {
+        if (c.data.golden) { TocaSounds.playGolden(); toast("🌟 Cenoura DOURADA! +3 pontos!"); }
+        else TocaSounds.playCarrot();
+      }
       attachCarriedCarrot(c.mesh);
       Game.carrots.delete(id);
       break;
@@ -691,6 +995,7 @@ function animate() {
       Game.enteredHole = true;
       Game.hasCarrot = false;
       dropCarriedCarrot();
+      if (typeof TocaSounds !== "undefined") TocaSounds.playHole(); // som de entrar na toca (v11)
     }
   }
 
@@ -707,11 +1012,48 @@ function animate() {
   // emotes (v7): dança e canto animam o meu coelho e os dos outros
   applyEmoteVisual(Game.myRabbit, Game.myEmote);
   for (const r of Game.remotes.values()) applyEmoteVisual(r.group, r.emote);
+  // no ar, depois de um pulo andando, o coelho inclina o corpo para
+  // frente no salto (v9) — deitado no arco do pulo, como um coelho de
+  // verdade. No pulo parado (para cima) ele não inclina: sobe retinho.
+  // A ordem YXZ do grupo (v9, player.js) faz o rotation.x ser a
+  // inclinação para frente depois do rumo (rotation.y), em qualquer
+  // direção; o applyEmoteVisual já zerou a inclinação quando não há
+  // emote, então a inclinação é refeita a cada quadro no ar.
+  // (Não usar rotateX aqui: com a ordem XYZ ele corrompia a orientação
+  // nos rumos leste/oeste e o coelho ficava deitado de lado.)
+  if (Game.pos.hopActive && !Game.pos.grounded && !emoteActive(Game.myEmote)) {
+    Game.myRabbit.rotation.x = 0.15;
+  }
   Game.myRabbit.position.set(Game.pos.x, Game.pos.y, Game.pos.z);
 
-  // balanço das cenouras no chão
+  // balão subindo (v10) e tábua no balão: a malha acompanha o topo atual,
+  // quadro a quadro (o servidor só manda o topo novo 1x por segundo).
+  // O grupo do balão fica em y=0 e a cesta está em 2,2 dentro dele: subir
+  // o grupo em (topo - 2,2) levanta a cesta para o topo atual. A tábua
+  // no balão fica com o grupo no topo do balão.
+  for (const o of Game.shamanObjects.values()) {
+    if (o.data.item === "balao") {
+      const top = P.balloonTopAt(o.data.placedAt || now, now) + Math.sin(now / 500) * 0.2;
+      o.mesh.position.y = top - 2.2;
+    } else if (o.data.ridesBalloon) {
+      const bal = Game.shamanObjects.get(o.data.ridesBalloon);
+      if (bal) {
+        const top = P.balloonTopAt(bal.data.placedAt || now, now) + Math.sin(now / 500) * 0.2;
+        o.mesh.position.y = top;
+      }
+    }
+  }
+
+  // balanço das cenouras no chão — e a DOURADA (v11) pulsa e brilha
+  // (o anel de luz gira e cresce/encolhe, para ninguém confundir).
   for (const c of Game.carrots.values()) {
     c.mesh.rotation.y += dt * 1.5;
+    if (c.data.golden && c.mesh.userData.glow) {
+      const pulse = 0.7 + Math.sin(Date.now() / 200) * 0.3;
+      c.mesh.userData.glow.material.opacity = pulse;
+      const s = 1 + Math.sin(Date.now() / 200) * 0.15;
+      c.mesh.userData.glow.scale.set(s, s, 1);
+    }
   }
 
   // lava pulsando (brilho sobe e desce) e nuvens passeando
@@ -765,7 +1107,10 @@ function handleServerMessage(data) {
   }
   if (data.type === "joined") {
     Game.myNick = data.nickname;
+    Game.totalMaps = data.totalMaps || 4;
     Game.isShaman = data.shaman === data.nickname;
+    // Total vitalício (v12): vem do banco (conta) ou 0 (convidado, só a sessão).
+    if (data.totalCarrots !== undefined && data.totalCarrots !== null) Game.myTotalCarrots = data.totalCarrots;
     // Quem entrou com conta: aparência, itens e cenouras vêm do banco.
     if (data.appearance) window._myAppearance = data.appearance;
     if (data.owned && typeof window.syncShopSave === "function") window.syncShopSave(data.owned, data.appearance);
@@ -785,6 +1130,96 @@ function handleServerMessage(data) {
     toast(data.shaman === data.nickname ? "Você é o XAMÃ deste mapa! Ajude os outros coelhos." : data.shaman ? `Xamã deste mapa: ${data.shaman}` : "Você é o primeiro coelho! O jogo começa já já.");
     return;
   }
+  if (data.type === "ranking") {
+    // RANKING GERAL (v12): os 10 que mais coletaram cenouras na vida.
+    // Fica ANTES do "só depois de entrar": o ranking também abre na
+    // tela inicial (antes de entrar no jogo) e no lounge.
+    showRanking(data.ranking || []);
+    return;
+  }
+  // ---------- recuperação de senha (v13, sem e-mail) ----------
+  // Resposta do "Esqueci a senha": mostra na tela inicial.
+  if (data.type === "recoverResult") {
+    const msg = document.getElementById("recMsg");
+    if (msg) msg.textContent = data.reason || "";
+    return;
+  }
+  // Configurou a recuperação (conta antiga): mostra o código novo para
+  // anotar e marca que a conta agora tem recuperação.
+  if (data.type === "setupRecoveryResult") {
+    const msg = document.getElementById("setupMsg");
+    if (msg) msg.textContent = data.reason || "";
+    if (data.ok && data.recoveryCode) {
+      window._needsRecoverySetup = false;
+      document.getElementById("accountSetup").style.display = "none";
+      document.getElementById("accountHasRecovery").style.display = "block";
+      document.getElementById("myCodeValue").textContent = data.recoveryCode;
+      document.getElementById("myCodeText").style.display = "block";
+      document.getElementById("btnCopyMyCode").style.display = "";
+    }
+    return;
+  }
+  // "Meu código de recuperação": código NOVO (o antigo parou de valer).
+  if (data.type === "newRecoveryCodeResult") {
+    const msg = document.getElementById("myCodeMsg");
+    if (msg) msg.textContent = data.reason || "";
+    if (data.ok && data.recoveryCode) {
+      document.getElementById("myCodeValue").textContent = data.recoveryCode;
+      document.getElementById("myCodeText").style.display = "block";
+      document.getElementById("btnCopyMyCode").style.display = "";
+    }
+    return;
+  }
+  // ---------- amigos (v14) ----------
+  // Lista de amigos (com online/offline) + pedidos recebidos. Fica ANTES
+  // do "só depois de entrar": os amigos também abrem na tela inicial.
+  if (data.type === "friendsList") {
+    if (typeof window.renderFriendsList === "function") window.renderFriendsList(data);
+    return;
+  }
+  // Pedido de amizade chegou em tempo real.
+  if (data.type === "friendRequest") {
+    toast(`👥 ${data.from} quer ser seu amigo! Veja em Amigos (👥).`);
+    if (typeof window.refreshFriends === "function") window.refreshFriends();
+    return;
+  }
+  // Pedido aceito: o outro virou seu amigo.
+  if (data.type === "friendAccepted") {
+    toast(`👥 ${data.by} aceitou seu pedido! Vocês agora são amigos!`);
+    if (typeof window.refreshFriends === "function") window.refreshFriends();
+    return;
+  }
+  // Convite para jogar chegou em tempo real.
+  if (data.type === "friendInvite") {
+    if (typeof window.showInvite === "function") window.showInvite(data.from);
+    return;
+  }
+  // Resposta de um convite que EU mandei e foi aceito.
+  if (data.type === "friendInviteAccepted") {
+    toast(`🎮 ${data.by} aceitou! Vocês já estão na mesma sala — bom jogo!`);
+    return;
+  }
+  // Amigo entrou/saiu (🟢/⚫ em tempo real).
+  if (data.type === "friendOnline" || data.type === "friendOffline") {
+    if (typeof window.refreshFriends === "function") window.refreshFriends();
+    return;
+  }
+  // Resultados (pedido, aceitar, remover, convidar): avisam na tela.
+  if (data.type === "friendAddResult") {
+    const el = document.getElementById("friendAddMsg");
+    if (el) el.textContent = data.reason || "";
+    if (data.ok && typeof window.refreshFriends === "function") window.refreshFriends();
+    return;
+  }
+  if (data.type === "friendAcceptResult" || data.type === "friendRemoveResult") {
+    toast(data.reason || "");
+    if (typeof window.refreshFriends === "function") window.refreshFriends();
+    return;
+  }
+  if (data.type === "friendInviteResult") {
+    toast(data.reason || "");
+    return;
+  }
   if (!Game.joined) return;
 
   if (data.type === "mapStart") {
@@ -794,7 +1229,7 @@ function handleServerMessage(data) {
     rebuildMyRabbit();
     loadMap(data.map);
     syncCarrots(data.carrots || []);
-    Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true };
+    Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true, hopActive: false, hopX: 0, hopZ: 1, hopSpeed: 0, svx: 0, svz: 0 };
     Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
     Game.hasCarrot = false;
     Game.takenCarrots = new Set(); // novo mapa: as cenouras voltam para todo mundo
@@ -808,7 +1243,7 @@ function handleServerMessage(data) {
     updateReadyButton();
     updateHud({ mapIndex: data.mapIndex, timeLeft: data.timeLeft });
     showBanner(`Mapa ${data.mapIndex + 1}: ${data.map.name} — ${data.map.tip}`);
-    toast(data.shaman === Game.myNick ? "Você é o XAMÃ! Use as teclas 1-4 e clique no chão." : `Xamã: ${data.shaman}`);
+    toast(data.shaman === Game.myNick ? "Você é o XAMÃ! Use as teclas 1-5 e clique no chão." : `Xamã: ${data.shaman}`);
     updateShamanMenu();
     return;
   }
@@ -879,7 +1314,13 @@ function handleServerMessage(data) {
     return;
   }
   if (data.type === "carrotTaken") {
-    if (data.by === Game.myNick) toast(`Cenoura! +1 ponto (total: ${data.score})`);
+    // A dourada (v11) vale 3 pontos — o aviso diz +3, não +1.
+    if (data.by === Game.myNick) {
+      toast(data.golden ? `🌟 Cenoura DOURADA! +3 pontos (total: ${data.score})` : `Cenoura! +1 ponto (total: ${data.score})`);
+      // Total vitalício (v12): +1 por cenoura pegada (a dourada conta 1).
+      Game.myTotalCarrots = (Game.myTotalCarrots || 0) + 1;
+      if (typeof window.refreshShopTotal === "function") window.refreshShopTotal();
+    }
     return;
   }
   if (data.type === "holeEntry") {
@@ -899,6 +1340,7 @@ function handleServerMessage(data) {
     // final — aqui só avisa. (O botão "Jogar de novo" saiu na v7: no
     // lounge, todo mundo clica em "Pronto!" para a próxima partida.)
     toast(`Fim de jogo! Campeão: ${data.winner || "—"}`);
+    if (typeof TocaSounds !== "undefined") TocaSounds.playVictory(); // fanfarra da vitória (v11)
     return;
   }
   // ---------- lounge (v7): chat, telão, emotes, pronto ----------
@@ -985,7 +1427,7 @@ function updateHud(info) {
     return;
   }
   if (info.mapIndex !== undefined && Game.map) {
-    document.getElementById("hudMap").textContent = `Mapa ${info.mapIndex + 1}/4: ${Game.map.name}`;
+    document.getElementById("hudMap").textContent = `Mapa ${info.mapIndex + 1}/${Game.totalMaps || 4}: ${Game.map.name}`;
   }
   if (info.timeLeft !== undefined) {
     const t = info.finishCountdown !== null && info.finishCountdown !== undefined ? `Fim em ${info.finishCountdown}s` : `${info.timeLeft}s`;
@@ -1028,6 +1470,16 @@ function showScoreboard(title, board, footer) {
   setTimeout(() => { el.style.display = "none"; }, 9000);
 }
 
+// Escolher o item do xamã (v9): tocar de novo no item já marcado
+// DESMARCA — dá para deixar todas as opções desmarcadas, e com nada
+// marcado o toque/clique no chão não coloca item nenhum. Vale para o
+// clique no botão, para as teclas 1–4 e para o toque no celular.
+function selectShamanItem(id) {
+  Game.selectedShamanItem = Game.selectedShamanItem === id ? null : id;
+  hideGhost(); // trocou de item (ou desmarcou): o fantasma some
+  updateShamanMenu();
+}
+
 // Menu do xamã: painel pequeno no CANTO superior direito (nunca no meio
 // da tela), recolhível num botão. Abre sozinho uma vez quando a pessoa
 // vira xamã; some enquanto a loja está aberta (as duas ficam à direita).
@@ -1047,7 +1499,7 @@ function updateShamanMenu() {
   if (Game.shamanMenuOpen) {
     html += `<div class="shamanBody">` + items.map((it) =>
       `<button data-item="${it.id}" class="${Game.selectedShamanItem === it.id ? "sel" : ""}">[${it.key}] ${it.name}</button>`
-    ).join(" ") + `<p class="shamanHint">Clique no chão para colocar o item e ajudar os coelhos a chegarem às cenouras e à toca!</p></div>`;
+    ).join(" ") + `<p class="shamanHint">Clique no chão para colocar o item e ajudar os coelhos a chegarem às cenouras e à toca! Toque no item de novo para desmarcar — sem nada marcado, o toque no chão não coloca nada. Tábua: o fantasma transparente segue o mouse/dedo — solte para confirmar (o prego vai no meio, ou na junta com outra tábua).</p></div>`;
   }
   menu.innerHTML = html;
   document.getElementById("shamanToggle").onclick = () => {
@@ -1055,7 +1507,7 @@ function updateShamanMenu() {
     updateShamanMenu();
   };
   menu.querySelectorAll("button[data-item]").forEach((b) => {
-    b.onclick = () => { Game.selectedShamanItem = b.dataset.item; updateShamanMenu(); };
+    b.onclick = () => selectShamanItem(b.dataset.item);
   });
 }
 

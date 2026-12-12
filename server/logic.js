@@ -18,6 +18,7 @@ function createPlayer(nickname) {
     nickname,
     score: 0, // pontos (vale para o ranking)
     carrots: 0, // cenouras (moeda da loja; não diminui o ranking)
+    totalCarrots: 0, // cenouras coletadas NA VIDA (v12): só sobe, nunca abaixa (nem gastando na loja)
     mapsPlayed: 0,
     mapScore: 0, // pontos feitos no mapa atual
     arrivals: [], // posição de chegada em cada mapa (1 = primeiro...)
@@ -39,17 +40,23 @@ function canPickCarrot(player, carrotId) {
   return !player.takenCarrots.has(carrotId);
 }
 
-// Pegar uma cenoura: +1 ponto (e +1 cenoura na moeda). Devolve false se
-// o jogador já tinha pegado esta (não pontua duas vezes a mesma).
-// Sem carrotId (testes antigos), só pontua.
-function awardCarrot(player, carrotId) {
+// Pegar uma cenoura: +1 ponto (e +1 cenoura na moeda). A DOURADA (v11)
+// vale 3 pontos (points=3) — mas a moeda é +1 cenoura do mesmo jeito
+// (uma cenoura coletada) e conta para entrar na toca como as outras.
+// O TOTAL VITALÍCIO (v12) também sobe +1 por cenoura pegada (a dourada
+// conta como 1 cenoura coletada; os 3 pontos dela são só do placar).
+// Devolve false se o jogador já tinha pegado esta (não pontua duas
+// vezes a mesma). Sem carrotId (testes antigos), só pontua.
+function awardCarrot(player, carrotId, points) {
   if (carrotId !== undefined) {
     if (player.takenCarrots.has(carrotId)) return false;
     player.takenCarrots.add(carrotId);
   }
-  player.score += 1;
+  const pts = points === undefined ? 1 : points;
+  player.score += pts;
   player.carrots += 1;
-  player.mapScore += 1;
+  player.totalCarrots = (player.totalCarrots || 0) + 1;
+  player.mapScore += pts;
   player.hasCarrot = true;
   return true;
 }
@@ -121,6 +128,7 @@ function scoreboard(players) {
     melhorChegada: p.arrivals.length ? Math.min(...p.arrivals) : null,
     chegadas: [...p.arrivals],
     cenouras: p.carrots,
+    totalCarrots: p.totalCarrots || 0, // cenouras coletadas na vida (v12)
     xama: !!p.isShaman,
   }));
 }
@@ -158,7 +166,8 @@ function equipItem(player, category, itemId) {
 
 // Zera a PARTIDA de um jogador (pontos, chegadas, cenouras do mapa) mas
 // MANTÉM a carteira: cenouras (moeda da loja), itens comprados, aparência
-// e a conta. É o que acontece quando começa uma nova partida depois do
+// e a conta — e o TOTAL VITALÍCIO (v12) também fica (é para a vida toda,
+// não é da partida). É o que acontece quando começa uma nova partida depois do
 // lounge (v7) — e no "Jogar de novo": o que o jogador ganhou fica com
 // ele, só o placar recomeça.
 function resetMatchState(player) {

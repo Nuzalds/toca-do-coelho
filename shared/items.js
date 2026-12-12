@@ -89,6 +89,10 @@ const SHAMAN_ITEMS = [
   { id: "caixa", name: "Caixa", key: "2", desc: "Degrau para subir — empilhe 2 para chegar bem alto" },
   { id: "balao", name: "Balão", key: "3", desc: "Plataforma flutuante que sobe e desce" },
   { id: "trampolim", name: "Trampolim", key: "4", desc: "Impulsiona o coelho para bem alto" },
+  // Tábua fina (v10): comprida e fina, para construir pontes sobre os
+  // vãos grandes dos mapas de céu e de noite. Sólida, dá para andar em
+  // cima, e fixa com prego como as outras.
+  { id: "tabua-fina", name: "Tábua Fina", key: "5", desc: "Ponte comprida e fina para os vãos grandes" },
 ];
 
 const SHAMAN_LIMITS = { maxObjectsPerMap: 10, objectLifetimeSeconds: 30, balloonLifetimeSeconds: 20, placeCooldownMs: 1000 };

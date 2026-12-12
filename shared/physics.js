@@ -3,9 +3,92 @@
 // Unidades: o mundo tem 20 x 20 (x e z de -9.5 a 9.5).
 // Pulo: velocidade 8, gravidade 22.
 // Asas: voo até y = 2.5 (não alcança o platô do mapa 3, que tem altura 3,2).
+// Pulo para frente (v9): quando o coelho pula ANDANDO, ele salta em arco
+// para frente, na direção em que está indo — como um coelho de verdade.
+// Parado, o pulo continua o de sempre: reto para cima, no lugar.
+// Por isso a direção do pulo é a direção do MOVIMENTO (não a do olhar):
+// sem movimento não há para frente — o pulo é vertical.
 
 function jumpApex(jumpVelocity, gravity) {
   return (jumpVelocity * jumpVelocity) / (2 * gravity);
+}
+
+// Tempo no ar de um pulo: sobe e desce com a mesma gravidade.
+function jumpAirTime(jumpVelocity, gravity) {
+  return (2 * jumpVelocity) / gravity;
+}
+
+// Distância do pulo para frente: velocidade para frente x tempo no ar.
+// Com velocidade 3,5 e tempo 0,73 s, o salto andando tem ~2,5 m — cabe nas
+// pedrinhas do mapa 1 (vão de 1,7 m) e nas ilhas do mapa 2 (vão de 2,2 m),
+// e com a correção no ar (até 1,5 m/s) chega a 3,6 m, igual ao pulo de hoje
+// segurando a direção no ar: nenhum salto fica mais longo do que já era.
+// E soltando tudo no ar o salto encurta até ~1,45 m, para mirar em coisas
+// pequenas (trampolim, caixinha) sem passar reto por cima delas.
+function hopDistance(hopSpeed, airTime) {
+  return hopSpeed * airTime;
+}
+
+// Direção do pulo para frente a partir do movimento (dx, dz): devolve a
+// direção normalizada, ou null quando o coelho está parado (aí o pulo é
+// vertical, no lugar — sem direção para frente).
+function hopDirection(dx, dz) {
+  const len = Math.hypot(dx, dz);
+  if (len < 0.001) return null;
+  return { x: dx / len, z: dz / len };
+}
+
+// Escalada de parede (v9, estilo Transformice): no ar, colado na parede
+// e segurando a direção para ela, o pulo vale de novo — pulinho por
+// pulinho o coelho sobe pela parede. A parede continua sólida (não dá
+// para atravessar): o coelho só sobe pela face dela, e cai de volta
+// quando para de pular. Só vale para paredes de verdade (cerca e
+// labirinto): o lado de plataforma (platô, pedra, caixa, tábua) não
+// conta, senão o coelho escalava o platô do mapa 3 sozinho, sem xamã.
+// wallClingUntil é o instante até o qual o coelho está colado na parede
+// (o loop renova a cada quadro em que ele aperta contra a parede).
+// maxY é o teto da escalada: acima dele o pulo de parede não vale mais.
+function canWallJump(grounded, y, wallClingUntil, now, maxY) {
+  return !grounded && y < maxY && now < wallClingUntil;
+}
+
+// Balão subindo (v10): ao ser colocado ele SAI VOANDO PARA CIMA. Sobe
+// 0,7 m por segundo a partir do topo 2,2 (o de sempre) até o teto de 6 m.
+// O cliente soma o balanço de sempre (±0,2) por cima, para renderizar;
+// aqui é só a base (sem balanço), para a física e o apoio não tremerem.
+const BALLOON_BASE_TOP = 2.2;
+const BALLOON_RISE_PER_SECOND = 0.7;
+const BALLOON_MAX_TOP = 6.0;
+
+function balloonTop(ageSeconds) {
+  return Math.min(BALLOON_MAX_TOP, BALLOON_BASE_TOP + BALLOON_RISE_PER_SECOND * Math.max(0, ageSeconds));
+}
+
+function balloonTopAt(placedAtMs, nowMs) {
+  return balloonTop((nowMs - placedAtMs) / 1000);
+}
+
+// Janela do "colado na parede" (v9, escalada): o loop marca o coelho
+// como colado por esta janela depois de um passo bloqueado pela parede.
+// Tem que cobrir pelo menos 3 quadros: num aparelho lento o intervalo
+// entre quadros passa de 150 ms (o renderizador por software do teste
+// chega a ~1 s por quadro) e a janela fixa de 150 ms expirava entre um
+// quadro e outro — o pulo de parede nunca disparava. Num aparelho rápido
+// (60 fps, quadro de ~16 ms) continua 150 ms, como antes. Teto de 1 s
+// para o primeiro quadro depois de uma pausa longa não deixar a janela
+// aberta para sempre.
+function wallClingWindowMs(frameDtMs) {
+  return Math.min(1000, Math.max(150, frameDtMs * 3));
+}
+
+// Velocidade do pulo de parede: o pulo normal (jumpV), mas limitada para
+// o ápice não passar de maxY — com o teto em 2,5 (igual ao voo das asas),
+// o coelho não alcança o platô do mapa 3 (3,2) escalando a cerca do vão
+// atrás dele. Sem o limite, um pulo de parede a 2,4 de altura chegava a
+// 3,66 e o coelho entrava na toca sozinho, sem precisar do xamã.
+function wallJumpVelocity(y, gravity, maxY, jumpV) {
+  const room = Math.max(0, maxY - y);
+  return Math.min(jumpV, Math.sqrt(2 * gravity * room));
 }
 
 function pointInRect(x, z, rect) {
@@ -67,6 +150,18 @@ function hitsWall(map, x, z, radius) {
     x > w.x - radius && x < w.x + w.w + radius &&
     z > w.z - radius && z < w.z + w.d + radius
   );
+}
+
+// Passo TENTADO bateu numa parede? (v9, escalada) — olha o passo de
+// (x0, z0) para (nx, nz), nos dois eixos, como o loop do jogo. Tem que
+// ser o passo tentado, NÃO a posição atual: a posição atual nunca está
+// dentro de uma parede (o loop reverte o passo que bateria nela), então
+// testar a posição atual nunca detecta o coelho colado na parede. Foi
+// assim que a escalada ficou sem funcionar no navegador: o "colado"
+// nunca era marcado, o pulo de parede nunca disparava e o coelho só dava
+// o pulo normal de 1,26 m, mesmo apertando para a parede sem parar.
+function stepHitsWall(map, x0, z0, nx, nz, radius) {
+  return hitsWall(map, nx, z0, radius) || hitsWall(map, nx, nz, radius);
 }
 
 // Plataformas sólidas (caixas do mapa + objetos do xamã).
@@ -152,8 +247,8 @@ function dist3(ax, ay, az, bx, by, bz) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { jumpApex, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
+  module.exports = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
 }
 if (typeof window !== "undefined") {
-  window.TOCA_PHYSICS = { jumpApex, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
+  window.TOCA_PHYSICS = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
 }
