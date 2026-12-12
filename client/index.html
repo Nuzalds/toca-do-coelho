@@ -78,10 +78,10 @@
     <summary>Como jogar</summary>
     <ul>
       <li><b>WASD ou setas:</b> andar</li>
-      <li><b>ESPAÇO:</b> pular — com asas equipadas, <b>segure ESPAÇO para voar</b> (até 2,5 de altura)</li>
+      <li><b>ESPAÇO:</b> pular — com asas equipadas, <b>segure ESPAÇO para voar</b> (até 2,5 de altura). <b>Colado numa parede, segure ESPAÇO para escalar</b> a parede (no gelo não escala)</li>
       <li><b>Cenoura:</b> vale 1 ponto. <b>Primeiro a entrar na toca:</b> +2 pontos de bônus</li>
-      <li><b>Xamã:</b> o campeão do mapa anterior vira o xamã — teclas <b>1-4</b> escolhem tábua, caixa, balão ou trampolim; <b>clique no chão</b> para colocar e ajudar os outros coelhos</li>
-      <li><b>📱 No celular:</b> use os botões na tela — setas para andar, <b>PULAR</b> para pular (segure para voar com asas) e <b>toque no chão</b> para o xamã colocar o item</li>
+      <li><b>Xamã:</b> o campeão do mapa anterior vira o xamã — teclas <b>1-5</b> escolhem tábua, caixa, balão ou trampolim; <b>clique no chão</b> para colocar e ajudar os outros coelhos; <b>R</b> gira a tábua antes de colocar (Q gira para o outro lado)</li>
+      <li><b>📱 No celular:</b> use os botões na tela — setas para andar, <b>PULAR</b> para pular (segure para voar com asas; colado numa parede, segure para escalar) e <b>toque no chão</b> para o xamã colocar o item; o botão <b>↻</b> gira a tábua antes de colocar</li>
       <li><b>Mapa 3:</b> a toca fica lá em cima — só entra com a ajuda do xamã</li>
     </ul>
   </details>
@@ -192,6 +192,7 @@
     <button class="tbtn" data-key="d" aria-label="Andar para a direita">▶</button>
   </div>
   <button id="touchJump" aria-label="Pular">PULAR</button>
+  <button id="touchRotate" aria-label="Girar a tábua" style="display:none;">↻</button>
 </div>
 
 <!-- Menu do xamã -->

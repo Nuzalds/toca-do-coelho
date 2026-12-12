@@ -38,7 +38,90 @@ function hopDirection(dx, dz) {
   return { x: dx / len, z: dz / len };
 }
 
-// Escalada de parede (v9, estilo Transformice): no ar, colado na parede
+// Rotação da tábua (v15): o grupo do Three.js gira com rotation.y =
+// angle, que leva o ponto local (lx, lz) para o mundo (lx*cos + lz*sin,
+// -lx*sin + lz*cos). Aqui é o inverso: do mundo para o local da peça —
+// é isto que deixa a tábua GIRADA continuar sólida e andável (a
+// colisão é testada no quadro local da tábua, como se ela não tivesse
+// girado). Sem ângulo (0 ou ausente), é só a posição menos o centro.
+function toLocalFrame(x, z, cx, cz, angle) {
+  const dx = x - cx, dz = z - cz;
+  const c = Math.cos(angle || 0), s = Math.sin(angle || 0);
+  return { x: dx * c - dz * s, z: dx * s + dz * c };
+}
+
+// Ponto dentro de um retângulo que pode estar girado (tábua girada):
+// box = {x, z, w, d, angle}. Sem angle, é o pointInCenteredRect de sempre.
+function pointInBox(x, z, box) {
+  const l = toLocalFrame(x, z, box.x, box.z, box.angle || 0);
+  return Math.abs(l.x) <= box.w / 2 && Math.abs(l.z) <= box.d / 2;
+}
+
+// Vértices de um retângulo girado (para o teste de encostar do prego).
+function rotatedRectCorners(cx, cz, w, d, angle) {
+  const c = Math.cos(angle || 0), s = Math.sin(angle || 0);
+  const hw = w / 2, hd = d / 2;
+  return [
+    { x: cx + hw * c + hd * s, z: cz - hw * s + hd * c },
+    { x: cx - hw * c + hd * s, z: cz + hw * s + hd * c },
+    { x: cx - hw * c - hd * s, z: cz + hw * s - hd * c },
+    { x: cx + hw * c - hd * s, z: cz - hw * s - hd * c },
+  ];
+}
+
+// Dois retângulos girados se encostam? (SAT nos 4 eixos, com folga.)
+// É o "encostada" do prego quando uma das tábuas está girada.
+function rotatedRectsOverlap(a, b, slack) {
+  const axes = [];
+  for (const r of [a, b]) {
+    const c = Math.cos(r.angle || 0), s = Math.sin(r.angle || 0);
+    axes.push({ x: c, z: -s }); // eixo do comprimento
+    axes.push({ x: s, z: c }); // eixo da largura
+  }
+  const ca = rotatedRectCorners(a.x, a.z, a.w + 2 * slack, a.d + 2 * slack, a.angle || 0);
+  const cb = rotatedRectCorners(b.x, b.z, b.w + 2 * slack, b.d + 2 * slack, b.angle || 0);
+  for (const ax of axes) {
+    let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+    for (const p of ca) { const v = p.x * ax.x + p.z * ax.z; minA = Math.min(minA, v); maxA = Math.max(maxA, v); }
+    for (const p of cb) { const v = p.x * ax.x + p.z * ax.z; minB = Math.min(minB, v); maxB = Math.max(maxB, v); }
+    if (maxA < minB || maxB < minA) return false;
+  }
+  return true;
+}
+
+// Ponto da linha central da tábua (segmento de comprimento `len`, centro
+// em (cx, cz), ângulo `angle`) mais perto do ponto (px, pz). É a junta
+// do prego quando as tábuas se encostam giradas: a ponta, quando
+// emendadas em linha; o cruzamento, quando se cruzam.
+function closestPointOnCenterline(cx, cz, angle, len, px, pz) {
+  const ux = Math.cos(angle || 0), uz = -Math.sin(angle || 0);
+  let t = (px - cx) * ux + (pz - cz) * uz;
+  t = Math.max(-len / 2, Math.min(len / 2, t));
+  return { x: cx + ux * t, z: cz + uz * t };
+}
+
+// Escalada (v15): SEGURAR o PULAR colado na parede sobe sem parar, até
+// o teto de 2,5 m — igual ao teto do voo das asas, e abaixo do platô do
+// mapa 3 (3,2): escalando a cerca do vão atrás do platô ele não alcança
+// o topo, então a toca continua só com a ajuda do xamã (ou balão), como
+// manda a regra do mapa 3. Soltou o botão, cai de volta. No gelo não
+// escala (slippery): a parede de gelo escorrega demais.
+const WALL_CLIMB_SPEED = 2.2; // m/s subindo enquanto segurar o PULAR
+const WALL_CLIMB_MAX_Y = 2.5;
+function canClimb(holdingJump, grounded, y, slippery, touching) {
+  return !!holdingJump && !grounded && y < WALL_CLIMB_MAX_Y && !slippery && !!touching;
+}
+
+// "Colado na parede" (v15): a parede está a até 0,2 além do encostado
+// (o coelho tem raio `radius`). Sonda os 4 lados — não precisa apertar
+// direção nenhuma, só estar colado na parede e segurar o PULAR.
+function touchingWall(map, x, z, radius) {
+  const probe = radius + 0.05, margin = 0.15;
+  return hitsWall(map, x + probe, z, margin) || hitsWall(map, x - probe, z, margin) ||
+    hitsWall(map, x, z + probe, margin) || hitsWall(map, x, z - probe, margin);
+}
+
+// Escalada de parede (v9, jeito antigo de apertar várias vezes): no ar, colado na parede
 // e segurando a direção para ela, o pulo vale de novo — pulinho por
 // pulinho o coelho sobe pela parede. A parede continua sólida (não dá
 // para atravessar): o coelho só sobe pela face dela, e cai de volta
@@ -48,6 +131,10 @@ function hopDirection(dx, dz) {
 // wallClingUntil é o instante até o qual o coelho está colado na parede
 // (o loop renova a cada quadro em que ele aperta contra a parede).
 // maxY é o teto da escalada: acima dele o pulo de parede não vale mais.
+// (v15: o jogo não usa mais o pulo de parede — a dona não conseguiu
+// escalar apertando várias vezes, e a escalada passou a ser SEGURAR o
+// PULAR (ver canClimb). Estas funções ficam aqui, testadas, como as
+// contas do mecanismo antigo.)
 function canWallJump(grounded, y, wallClingUntil, now, maxY) {
   return !grounded && y < maxY && now < wallClingUntil;
 }
@@ -165,12 +252,13 @@ function stepHitsWall(map, x0, z0, nx, nz, radius) {
 }
 
 // Plataformas sólidas (caixas do mapa + objetos do xamã).
-// Cada uma: {x, z, w, d, top}. Retorna o topo mais alto em que o jogador
-// pousa ao cair, ou null se não pousar em nenhuma.
+// Cada uma: {x, z, w, d, top, angle?}. Retorna o topo mais alto em que o jogador
+// pousa ao cair, ou null se não pousar em nenhuma. Com angle (tábua
+// girada, v15), o teste é no quadro local da tábua.
 function landingTop(platforms, x, z, prevY, newY) {
   let best = null;
   for (const p of platforms) {
-    if (!pointInCenteredRect(x, z, p.x, p.z, p.w, p.d)) continue;
+    if (!pointInBox(x, z, p)) continue;
     if (prevY >= p.top - 0.15 && newY <= p.top) {
       if (best === null || p.top > best) best = p.top;
     }
@@ -181,7 +269,7 @@ function landingTop(platforms, x, z, prevY, newY) {
 // O jogador está sobre alguma plataforma (para não queimar na lava)?
 function standingOn(platforms, x, z, y) {
   return platforms.some(
-    (p) => pointInCenteredRect(x, z, p.x, p.z, p.w, p.d) && Math.abs(y - p.top) < 0.15
+    (p) => pointInBox(x, z, p) && Math.abs(y - p.top) < 0.15
   );
 }
 
@@ -197,7 +285,7 @@ function standingOn(platforms, x, z, y) {
 // cai na lava continua queimando, porque já não há plataforma embaixo.
 function abovePlatform(platforms, x, z, y) {
   return platforms.some(
-    (p) => pointInCenteredRect(x, z, p.x, p.z, p.w, p.d) && y >= p.top - 0.15
+    (p) => pointInBox(x, z, p) && y >= p.top - 0.15
   );
 }
 
@@ -207,12 +295,15 @@ function abovePlatform(platforms, x, z, y) {
 // vão da coisa, o movimento lateral é bloqueado. Mas se os pés já estão
 // acima do topo (pulou para cima dela), ele passa por cima — é assim que
 // se sobe nas peças. Parado EM CIMA (y = top) também não bloqueia.
-// boxes: [{x, z, w, d, bottom, top}].
+// boxes: [{x, z, w, d, bottom, top, angle?}]. Com angle (tábua girada,
+// v15), o teste é no quadro local da peça (a rotação preserva distâncias,
+// então o raio e a margem valem do mesmo jeito).
 function hitsSolidBox(boxes, x, z, radius, y, height) {
   return boxes.some((b) => {
     if (y >= b.top - 0.02 || y + height <= b.bottom) return false;
-    return x > b.x - b.w / 2 - radius && x < b.x + b.w / 2 + radius &&
-      z > b.z - b.d / 2 - radius && z < b.z + b.d / 2 + radius;
+    const l = toLocalFrame(x, z, b.x, b.z, b.angle || 0);
+    return l.x > -b.w / 2 - radius && l.x < b.w / 2 + radius &&
+      l.z > -b.d / 2 - radius && l.z < b.d / 2 + radius;
   });
 }
 
@@ -231,15 +322,20 @@ function hitsSolidBox(boxes, x, z, radius, y, height) {
 function solidBlocked(boxes, x0, z0, nx, nz, radius, y, height) {
   return boxes.some((b) => {
     if (y >= b.top - 0.02 || y + height <= b.bottom) return false;
-    const xMin = b.x - b.w / 2 - radius, xMax = b.x + b.w / 2 + radius;
-    const zMin = b.z - b.d / 2 - radius, zMax = b.z + b.d / 2 + radius;
-    const inX0 = x0 > xMin && x0 < xMax, inZ0 = z0 > zMin && z0 < zMax;
-    const inX1 = nx > xMin && nx < xMax, inZ1 = nz > zMin && nz < zMax;
+    // Tábua girada (v15): o passo é testado no quadro local da peça —
+    // a "profundidade" e a saída valem do mesmo jeito, porque a rotação
+    // preserva as distâncias.
+    const p0 = toLocalFrame(x0, z0, b.x, b.z, b.angle || 0);
+    const p1 = toLocalFrame(nx, nz, b.x, b.z, b.angle || 0);
+    const xMin = -b.w / 2 - radius, xMax = b.w / 2 + radius;
+    const zMin = -b.d / 2 - radius, zMax = b.d / 2 + radius;
+    const inX0 = p0.x > xMin && p0.x < xMax, inZ0 = p0.z > zMin && p0.z < zMax;
+    const inX1 = p1.x > xMin && p1.x < xMax, inZ1 = p1.z > zMin && p1.z < zMax;
     if (!inX1 || !inZ1) return false; // destino fora da margem: livre
     if (!inX0 || !inZ0) return true; // de fora para dentro: bloqueia
     // já estava dentro da margem: só bloqueia se for mais fundo
-    const depth = (x, z) => Math.max(Math.abs(x - b.x) - b.w / 2, Math.abs(z - b.z) - b.d / 2);
-    return depth(nx, nz) < depth(x0, z0) - 0.001;
+    const depth = (x, z) => Math.max(Math.abs(x) - b.w / 2, Math.abs(z) - b.d / 2);
+    return depth(p1.x, p1.z) < depth(p0.x, p0.z) - 0.001;
   });
 }
 function dist3(ax, ay, az, bx, by, bz) {
@@ -247,8 +343,8 @@ function dist3(ax, ay, az, bx, by, bz) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
+  module.exports = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, canClimb, touchingWall, WALL_CLIMB_SPEED, WALL_CLIMB_MAX_Y, toLocalFrame, pointInBox, rotatedRectCorners, rotatedRectsOverlap, closestPointOnCenterline, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
 }
 if (typeof window !== "undefined") {
-  window.TOCA_PHYSICS = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
+  window.TOCA_PHYSICS = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, canClimb, touchingWall, WALL_CLIMB_SPEED, WALL_CLIMB_MAX_Y, toLocalFrame, pointInBox, rotatedRectCorners, rotatedRectsOverlap, closestPointOnCenterline, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
 }

@@ -233,6 +233,16 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
 }
 .tbtn { width: 56px; height: 56px; font-size: 24px; }
 .tbtn.active, #touchJump.active { background: rgba(45,157,95,.85); }
+/* Girar a tábua (v15, celular): botão ↻ ao lado do PULAR — só aparece
+   com o fantasma da tábua na tela (o jogo mostra/esconde). */
+#touchRotate {
+  width: 56px; height: 56px; font-size: 26px; font-weight: bold;
+  border-radius: 50%; border: 2px solid rgba(255,255,255,.75);
+  background: rgba(45,106,79,.75); color: #fff; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#touchRotate.active { background: rgba(45,157,95,.85); }
 #touchJump {
   width: 96px; height: 96px; font-size: 18px; font-weight: bold;
   background: rgba(45,157,95,.75);

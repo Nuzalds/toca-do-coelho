@@ -1,7 +1,9 @@
 // Toca do Coelho — jogo no navegador (Three.js).
 // Câmera e fundo FIXOS (não rolam): só os coelhos se movem.
 // Controles: WASD/setas = andar, ESPAÇO = pular (ou VOAR, com asas: segure
-// ESPAÇO para subir). Xamã: teclas 1-5 escolhem o item, clique no chão coloca.
+// ESPAÇO para subir). Colado numa parede, SEGURE ESPAÇO para escalar
+// (v15; no gelo não escala). Xamã: teclas 1-5 escolhem o item, clique no
+// chão coloca; R/Q giram a tábua fantasma (v15).
 // Tábua (normal ou fina): o fantasma transparente segue o mouse/dedo e
 // soltar confirma (v10).
 
@@ -20,7 +22,7 @@ const Game = {
   carrots: new Map(), // id -> {mesh, data}
   remotes: new Map(), // nickname -> {group, animated, x, y, z, tx, ty, tz, emote, isShaman}
   shamanObjects: new Map(), // id -> {mesh, data}
-  ghost: null, // tábua fantasma (v10): {item, x, z, mesh} ou null
+  ghost: null, // tábua fantasma (v10): {item, x, z, angle, mesh} ou null (v15: angle gira 360°)
   isShaman: false,
   selectedShamanItem: "tabua",
   shamanMenuOpen: false, // o menu do xamã começa recolhido (não tapa o jogo)
@@ -66,15 +68,12 @@ const HOP_SPEED = 3.5;
 const AIR_STEER = 1.5;
 const TRAMPOLINE_HOP_SPEED = 2.5;
 const WINGS_MAX_Y = 2.5;
-// Escalada de parede (v9, estilo Transformice): teto da escalada (m). O
-// coelho sobe a parede pulinho por pulinho até aqui — igual ao teto do
-// voo das asas, e abaixo do platô do mapa 3 (3,2): escalando a cerca do
-// vão atrás do platô ele não alcança o topo, então a toca continua só
-// com a ajuda do xamã (ou balão), como manda a regra do mapa 3.
-const WALL_CLIMB_MAX_Y = 2.5;
 // Altura do corpo do coelho para a colisão lateral (orelhas não contam):
 // se o vão da coisa sólida bate nesse corpo, o coelho não passa.
 const RABBIT_HEIGHT = 0.9;
+// Girar a tábua fantasma (v15): cada aperto gira 15° — 24 apertos dão
+// a volta completa (360°). Segurar a tecla gira sem parar.
+const GHOST_ROTATE_STEP = Math.PI / 12;
 
 // Música de fundo (v6): "Monkeys Spinning Monkeys", de Kevin MacLeod
 // (incompetech.com, CC BY 3.0 — crédito na tela inicial e no README).
@@ -502,8 +501,8 @@ function solidBoxes() {
         top = bottom + (o.data.item === "tabua-fina" ? 0.15 : 0.2);
       }
     }
-    if (o.data.item === "tabua") list.push({ x: o.data.x, z: o.data.z, w: 3, d: 0.8, bottom, top });
-    else if (o.data.item === "tabua-fina") list.push({ x: o.data.x, z: o.data.z, w: 4.5, d: 0.5, bottom, top });
+    if (o.data.item === "tabua") list.push({ x: o.data.x, z: o.data.z, w: 3, d: 0.8, bottom, top, angle: o.data.angle || 0 });
+    else if (o.data.item === "tabua-fina") list.push({ x: o.data.x, z: o.data.z, w: 4.5, d: 0.5, bottom, top, angle: o.data.angle || 0 });
     else if (o.data.item === "caixa") list.push({ x: o.data.x, z: o.data.z, w: 1, d: 1, bottom, top });
     // Trampolim (v7): empilha como as outras — o vão sólido é o da altura
     // onde ele foi colocado (bottom/top do servidor), não o do chão.
@@ -529,17 +528,19 @@ function allPlatforms() {
       if (bal) top = P.balloonTopAt(bal.data.placedAt || Date.now(), Date.now()) + Math.sin(Date.now() / 500) * 0.2 + h;
     }
     const size = o.data.item === "tabua" ? { w: 3, d: 0.8 } : o.data.item === "tabua-fina" ? { w: 4.5, d: 0.5 } : o.data.item === "caixa" ? { w: 1, d: 1 } : o.data.item === "balao" ? { w: 0.9, d: 0.9 } : { w: 1.2, d: 1.2 };
-    list.push({ x: o.data.x, z: o.data.z, w: size.w, d: size.d, top, kind: o.data.item });
+    list.push({ x: o.data.x, z: o.data.z, w: size.w, d: size.d, top, kind: o.data.item, angle: o.data.angle || 0 });
   }
   return list;
 }
 
 // Apoio embaixo do ponto (x, z) no cliente (para o fantasma da tábua):
 // o topo mais alto entre as plataformas do mapa e as peças do xamã.
+// (v15: tábua girada conta com o retângulo girado dela.)
 function supportTopAtClient(x, z) {
   let best = 0;
+  const P = window.TOCA_PHYSICS;
   for (const p of allPlatforms()) {
-    if (Math.abs(x - p.x) <= p.w / 2 + 0.2 && Math.abs(z - p.z) <= p.d / 2 + 0.2) {
+    if (P.pointInBox(x, z, p)) {
       if (p.top > best) best = p.top;
     }
   }
@@ -563,31 +564,21 @@ function moveInputDir() {
 // indo — um arco, como um coelho de verdade (o impulso fica guardado em
 // hopX/hopZ e o loop usa ele enquanto o coelho estiver no ar). PARADO, o
 // pulo é o de sempre: reto para cima, no lugar. Com asas, ESPAÇO voa —
-// não pula (o voo é tratado no loop). E COLADO NA PAREDE, o pulo vale
-// também NO AR (escalada estilo Transformice): segurando a direção para
-// a parede e apertando PULAR várias vezes, o coelho sobe pela parede
-// pulinho por pulinho — até o teto da escalada (2,5 m), e a parede
-// continua sólida: ele não atravessa nem sai da arena por causa disso.
+// não pula (o voo é tratado no loop). A ESCALADA de parede (v15) não é
+// mais aqui: o pulo de parede de apertar várias vezes (v9) não funcionou
+// para a dona — agora é SEGURAR o PULAR colado na parede, no loop
+// (ver animate): enquanto segurar, o coelho sobe sem parar.
 function doJump() {
   if (hasWings()) return;
   const dir = moveInputDir();
-  const P = window.TOCA_PHYSICS;
-  // O pulo de parede exige a direção segurada para a parede (sem direção
-  // não há escalada: cair ao lado de uma parede e apertar PULAR no ar,
-  // sem apertar para ela, não dá pulo extra).
-  const wallJump = dir && P.canWallJump(Game.pos.grounded, Game.pos.y, Game.wallClingUntil || 0, Date.now(), WALL_CLIMB_MAX_Y);
-  if (!Game.pos.grounded && !wallJump) return;
+  if (!Game.pos.grounded) return;
   if (dir) {
     Game.pos.hopX = dir.x; Game.pos.hopZ = dir.z;
     Game.pos.hopSpeed = HOP_SPEED; Game.pos.hopActive = true;
   } else {
     Game.pos.hopActive = false;
   }
-  // No pulo de parede a velocidade é limitada para o ápice não passar do
-  // teto da escalada (ver shared/physics.js wallJumpVelocity); no pulo
-  // normal, do chão ou de plataforma, é o pulo cheio de sempre.
-  const gravity = (Game.map && Game.map.gravity) || 22;
-  Game.pos.vy = wallJump ? P.wallJumpVelocity(Game.pos.y, gravity, WALL_CLIMB_MAX_Y, JUMP_V) : JUMP_V;
+  Game.pos.vy = JUMP_V;
   Game.pos.grounded = false;
   if (typeof TocaSounds !== "undefined") TocaSounds.playJump(); // som de pulo (v11)
 }
@@ -612,6 +603,12 @@ function bindKeys() {
     if (k === " " && Game.joined && !Game.keys._spaceHeld) {
       Game.keys._spaceHeld = true;
       doJump(); // pulo (sem asas) — com asas, segurar ESPAÇO voa (tratado no loop)
+    }
+    // Girar a tábua fantasma (v15): R gira 15° para um lado, Q para o
+    // outro — segurar gira sem parar (o teclado repete). Só vale com o
+    // fantasma na tela (xamã com tábua escolhida e mirando).
+    if ((k === "r" || k === "q") && Game.ghost) {
+      rotateGhost(k === "r" ? GHOST_ROTATE_STEP : -GHOST_ROTATE_STEP);
     }
     if (Game.isShaman) {
       const items = window.TOCA_ITEMS ? window.TOCA_ITEMS.SHAMAN_ITEMS : [];
@@ -712,6 +709,19 @@ function bindTouch() {
   jump.addEventListener("touchstart", jumpOn, { passive: false });
   jump.addEventListener("touchend", jumpOff, { passive: false });
   jump.addEventListener("touchcancel", jumpOff, { passive: false });
+  // Girar a tábua fantasma (v15, celular): o botão ↻ só aparece com o
+  // fantasma na tela (ver updateRotateButton) — cada toque gira 15°.
+  const rotate = document.getElementById("touchRotate");
+  if (rotate) {
+    const rotateOn = (e) => {
+      e.preventDefault();
+      rotateGhost(GHOST_ROTATE_STEP);
+      rotate.classList.add("active");
+      setTimeout(() => rotate.classList.remove("active"), 150);
+    };
+    rotate.addEventListener("touchstart", rotateOn, { passive: false });
+    rotate.addEventListener("click", (e) => { e.preventDefault(); });
+  }
 }
 
 function hasWings() {
@@ -735,32 +745,55 @@ function groundPoint(clientX, clientY) {
   return point ? { x: Math.round(point.x * 10) / 10, z: Math.round(point.z * 10) / 10 } : null;
 }
 
-// Tábua fantasma (v10, estilo Transformice): quando o xamã escolhe uma
+// Tábua fantasma (v10): quando o xamã escolhe uma
 // tábua, ela aparece TRANSPARENTE no lugar onde ele está mirando e vai
 // testando onde colocar (o fantasma acompanha o mouse/dedo sem colocar
 // de verdade). Ao confirmar (soltar o mouse/dedo), a tábua fica DA COR
 // (sólida, de verdade) — e o prego vai no meio dela, ou na junta se
 // estiver encostada em outra tábua (o servidor decide o prego).
+// (v15, girar): o xamã gira o fantasma 360° antes de confirmar — tecla
+// R (ou Q, para o outro lado) no computador, botão ↻ no celular. O
+// fantasma gira junto com a SOMBRA dele no chão (ver world.js), para
+// mirar a tábua girada. O ângulo vai junto no "place" e a tábua fica
+// girada de verdade no jogo (sólida e andável, girada).
 function showGhost(x, z) {
   if (!Game.isShaman || !Game.joined || !isPlankItem(Game.selectedShamanItem)) { hideGhost(); return; }
   if (!Game.ghost || Game.ghost.item !== Game.selectedShamanItem) {
     if (Game.ghost) Game.scene.remove(Game.ghost.mesh);
-    Game.ghost = { item: Game.selectedShamanItem, x, z, mesh: buildGhostPlankMesh(Game.selectedShamanItem) };
+    Game.ghost = { item: Game.selectedShamanItem, x, z, angle: 0, mesh: buildGhostPlankMesh(Game.selectedShamanItem) };
     Game.scene.add(Game.ghost.mesh);
   }
   Game.ghost.x = x; Game.ghost.z = z;
   Game.ghost.mesh.position.set(x, supportTopAtClient(x, z), z);
+  Game.ghost.mesh.rotation.y = Game.ghost.angle;
+  updateRotateButton();
 }
 
 function hideGhost() {
   if (!Game.ghost) return;
   Game.scene.remove(Game.ghost.mesh);
   Game.ghost = null;
+  updateRotateButton();
+}
+
+// Gira o fantasma (v15): soma o passo ao ângulo (0..2π) e gira a malha
+// — o fantasma e a sombra dele giram juntos.
+function rotateGhost(delta) {
+  if (!Game.ghost) return;
+  Game.ghost.angle = (Game.ghost.angle + delta) % (2 * Math.PI);
+  if (Game.ghost.angle < 0) Game.ghost.angle += 2 * Math.PI;
+  Game.ghost.mesh.rotation.y = Game.ghost.angle;
+}
+
+// Botão ↻ do celular (v15): só aparece com o fantasma na tela.
+function updateRotateButton() {
+  const btn = document.getElementById("touchRotate");
+  if (btn) btn.style.display = Game.ghost ? "block" : "none";
 }
 
 function confirmGhost() {
   if (!Game.ghost) return;
-  TocaSocket.send({ type: "place", item: Game.ghost.item, x: Game.ghost.x, z: Game.ghost.z });
+  TocaSocket.send({ type: "place", item: Game.ghost.item, x: Game.ghost.x, z: Game.ghost.z, angle: Game.ghost.angle || 0 });
   hideGhost();
 }
 
@@ -846,10 +879,10 @@ function animate() {
   // perto da cerca (mapa 1) empurrava o coelho para o outro lado da
   // cerca. Por isso a borda e as paredes são checadas DE NOVO depois da
   // empurrada — o coelho nunca termina o passo dentro de parede.
-  // (v9, escalada: se ESTA checagem bloqueou o passo, o coelho está
-  // colado na parede e segurando a direção para ela — é o que permite o
-  // pulo de parede. Só a parede conta aqui: caixa/tábua/plataforma
-  // bloqueiam no solidBlocked abaixo e NÃO deixam o coelho escalar.)
+  // (v15, escalada: se ESTA checagem bloqueou o passo, o coelho está
+  // colado na parede — é o que permite a escalada segurando o PULAR.
+  // Só a parede conta aqui: caixa/tábua/plataforma bloqueiam no
+  // solidBlocked abaixo e NÃO deixam o coelho escalar.)
   nx = Math.max(-9.5, Math.min(9.5, nx));
   nz = Math.max(-9.5, Math.min(9.5, nz));
   let wallBlocked = stepHitWall;
@@ -882,19 +915,23 @@ function animate() {
   }
   Game.pos.x = nx; Game.pos.z = nz;
 
-  // Escalada de parede (v9, estilo Transformice): o passo foi bloqueado
-  // pela parede e o jogador continua segurando a direção para ela — o
-  // coelho fica "colado" e nesse tempo o PULAR vale mesmo no ar (ver
-  // doJump). Sem segurar a direção, o passo nem tenta entrar na parede e
-  // não há escalada: cair ao lado de uma parede sem apertar para ela não
-  // dá pulo extra. A janela cobre 3 quadros (ver wallClingWindowMs): num
-  // aparelho lento o intervalo entre quadros passa de 150 ms e a janela
-  // fixa expirava entre um quadro e outro, sem disparar o pulo.
-  if (wallBlocked) Game.wallClingUntil = Date.now() + P.wallClingWindowMs(rawDt * 1000);
-
-  // vertical: asas voam, senão gravidade + pulo
+  // vertical: asas voam, escalada sobe segurando o PULAR, senão gravidade + pulo
   const platforms = allPlatforms();
   const prevY = Game.pos.y;
+  // Escalada (v15): SEGURAR o PULAR colado na parede sobe sem parar, até
+  // o teto de 2,5 m — lá em cima ele fica pendurado enquanto segurar.
+  // Soltou o botão, cai de volta. Não precisa apertar direção nenhuma:
+  // basta estar colado na parede (o passo bloqueado ou a sonda) e segurar
+  // o PULAR. No gelo (map.slippery) a parede escorrega e NÃO escala.
+  // A escalada NÃO corta um pulo que acabou de começar: enquanto o
+  // coelho ainda está subindo rápido do pulo (vy acima da velocidade da
+  // escalada), o pulo manda — a escalada só assume quando a subida do
+  // pulo já esfriou (vy <= 2,2) ou o coelho está caindo/parado. Sem
+  // isso, um toque rápido no PULAR colado na parede virava um pulinho
+  // de 0,17 m em vez do pulo normal de 1,26 m (a escalada sobrescrevia
+  // a velocidade do pulo no quadro seguinte ao pulo).
+  const climbing = Game.pos.vy <= P.WALL_CLIMB_SPEED && P.canClimb(Game.keys[" "], Game.pos.grounded, Game.pos.y, map.slippery,
+    wallBlocked || P.touchingWall(map, Game.pos.x, Game.pos.z, 0.35));
   if (hasWings() && Game.keys[" "]) {
     // Voar: segure ESPAÇO para subir (até 2,5 de altura). Se já estiver
     // acima disso (ex.: no platô do mapa 3), o voo só segura a altura.
@@ -906,13 +943,25 @@ function animate() {
     Game.flying = true;
     Game.pos.grounded = false;
     Game.pos.hopActive = false;
+  } else if (climbing) {
+    Game.flying = false;
+    const newY = Math.min(Game.pos.y + P.WALL_CLIMB_SPEED * dt, P.WALL_CLIMB_MAX_Y);
+    // Não subir para dentro de uma coisa sólida ao lado da parede
+    // (tábua/caixa colocada ali pelo xamã): fica parado na altura.
+    if (!P.hitsSolidBox(solids, Game.pos.x, Game.pos.z, 0.35, newY, RABBIT_HEIGHT)) {
+      Game.pos.y = newY;
+    }
+    // No teto fica pendurado (vy 0) enquanto segurar; soltou, cai.
+    Game.pos.vy = Game.pos.y >= P.WALL_CLIMB_MAX_Y - 0.001 ? 0 : P.WALL_CLIMB_SPEED;
+    Game.pos.grounded = false;
+    Game.pos.hopActive = false;
   } else {
     Game.flying = false;
     Game.pos.vy -= map.gravity * dt;
     Game.pos.y += Game.pos.vy * dt;
     const top = P.landingTop(platforms, Game.pos.x, Game.pos.z, prevY, Game.pos.y);
     if (top !== null) {
-      const kind = platforms.find((p) => p.top === top && P.pointInCenteredRect(Game.pos.x, Game.pos.z, p.x, p.z, p.w, p.d));
+      const kind = platforms.find((p) => p.top === top && P.pointInBox(Game.pos.x, Game.pos.z, p));
       Game.pos.y = top;
       if (kind && kind.kind === "trampolim") {
         // Trampolim: o impulso é para cima (vy 11) e o coelho continua
@@ -1499,7 +1548,7 @@ function updateShamanMenu() {
   if (Game.shamanMenuOpen) {
     html += `<div class="shamanBody">` + items.map((it) =>
       `<button data-item="${it.id}" class="${Game.selectedShamanItem === it.id ? "sel" : ""}">[${it.key}] ${it.name}</button>`
-    ).join(" ") + `<p class="shamanHint">Clique no chão para colocar o item e ajudar os coelhos a chegarem às cenouras e à toca! Toque no item de novo para desmarcar — sem nada marcado, o toque no chão não coloca nada. Tábua: o fantasma transparente segue o mouse/dedo — solte para confirmar (o prego vai no meio, ou na junta com outra tábua).</p></div>`;
+    ).join(" ") + `<p class="shamanHint">Clique no chão para colocar o item e ajudar os coelhos a chegarem às cenouras e à toca! Toque no item de novo para desmarcar — sem nada marcado, o toque no chão não coloca nada. Tábua: o fantasma transparente segue o mouse/dedo, com a sombra dele no chão — <b>R</b> gira a tábua (Q gira para o outro lado; no celular, o botão ↻) — solte para confirmar (o prego vai no meio, ou na junta com outra tábua).</p></div>`;
   }
   menu.innerHTML = html;
   document.getElementById("shamanToggle").onclick = () => {

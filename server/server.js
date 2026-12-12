@@ -968,6 +968,11 @@ wss.on("connection", (ws) => {
       if (!item) return;
       const x = Math.max(-9.5, Math.min(9.5, Number(data.x) || 0));
       const z = Math.max(-9.5, Math.min(9.5, Number(data.z) || 0));
+      // Ângulo da tábua (v15, girar 360°): o xamã gira o fantasma antes
+      // de confirmar; sem ângulo (ou inválido), a tábua fica reta (0),
+      // como sempre. Normalizado para 0..2π.
+      const rawAngle = Number(data.angle);
+      const angle = Number.isFinite(rawAngle) ? ((rawAngle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) : 0;
       // Peças de construção (tábua, tábua fina, caixa e trampolim — v7/v10):
       // uma fica apoiada sobre a outra — caixa em cima de tábua, tábua em
       // cima de caixa, TRAMPOLIM em cima de caixa ou tábua. É assim que o
@@ -988,7 +993,7 @@ wss.on("connection", (ws) => {
         top = placed.top;
         ridesBalloon = placed.ridesBalloon;
         if (shaman.isPlankItem(data.item)) {
-          nail = shaman.nailFor(game.objects, data.item, x, z);
+          nail = shaman.nailFor(game.objects, data.item, x, z, angle);
           fixed = !ridesBalloon; // pregada e fora do balão: fixa no lugar
         }
       } else {
@@ -999,7 +1004,7 @@ wss.on("connection", (ws) => {
       const lifetime = OBJECT_LIFETIME_OVERRIDE > 0 ? OBJECT_LIFETIME_OVERRIDE
         : data.item === "balao" ? SHAMAN_LIMITS.balloonLifetimeSeconds : SHAMAN_LIMITS.objectLifetimeSeconds;
       player._lastPlace = now;
-      const obj = { id: game.nextObjectId++, item: data.item, x, z, bottom, top, expiresAt: now + lifetime * 1000, placedAt: now, nail, fixed, ridesBalloon };
+      const obj = { id: game.nextObjectId++, item: data.item, x, z, angle, bottom, top, expiresAt: now + lifetime * 1000, placedAt: now, nail, fixed, ridesBalloon };
       game.objects.push(obj);
       broadcast({ type: "objectPlaced", object: obj });
       return;

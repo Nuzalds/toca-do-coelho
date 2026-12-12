@@ -179,7 +179,7 @@ test("mapa 4: pulo para frente contra a parede do labirinto não atravessa", () 
   assert.ok(r.grounded, "tem que pousar");
 });
 
-// ---------- escalada de parede (v9, estilo Transformice) ----------
+// ---------- escalada de parede (v9, jeito antigo de apertar várias vezes) ----------
 // O pulo de parede só vale no ar, colado na parede (janela curta), com
 // direção segurada para ela, e abaixo do teto (2,5 m).
 test("escalada: pulo de parede só vale no ar, colado e abaixo do teto", () => {

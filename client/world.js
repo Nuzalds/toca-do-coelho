@@ -1080,23 +1080,38 @@ function buildShamanObjectMesh(obj) {
   }
   // o grupo fica na altura do apoio (obj.bottom): peça empilhada desenha
   // em cima da peça de baixo; no chão, bottom é 0 (como antes).
+  // (v15, girar a tábua): o grupo gira com o ângulo que o xamã escolheu
+  // — o prego (em coordenadas locais) gira junto com a tábua.
+  group.rotation.y = obj.angle || 0;
   group.position.set(obj.x, obj.bottom || 0, obj.z);
   return group;
 }
 
 // Tábua fantasma (v10): a mesma tábua, TRANSPARENTE, para o xamã mirar
 // onde vai colocar — não é sólida, não entra na colisão nem no servidor.
+// (v15): o fantasma também tem SOMBRA — um plano escuro no chão, do
+// tamanho da tábua, que gira junto com ela. É a sombra que a dona pediu
+// para mirar: dá para ver onde a tábua vai cair antes de confirmar.
 function buildGhostPlankMesh(item) {
   const group = new THREE.Group();
   const isThin = item === "tabua-fina";
+  const w = isThin ? 4.5 : 3, h = isThin ? 0.15 : 0.2, d = isThin ? 0.5 : 0.8;
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffd23e, transparent: true, opacity: 0.45, depthWrite: false,
   });
-  const plank = new THREE.Mesh(
-    new THREE.BoxGeometry(isThin ? 4.5 : 3, isThin ? 0.15 : 0.2, isThin ? 0.5 : 0.8),
-    mat
-  );
-  plank.position.y = isThin ? 0.075 : 0.1;
+  const plank = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  plank.position.y = h / 2;
   group.add(plank);
+  // sombra do fantasma: plano escuro bem embaixo da tábua (na superfície
+  // onde ela vai apoiar — o grupo fica na altura do apoio). Gira junto
+  // com o fantasma, para mirar a tábua girada também.
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.01;
+  shadow.userData.isGhostShadow = true;
+  group.add(shadow);
   return group;
 }
