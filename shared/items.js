@@ -95,7 +95,9 @@ const SHAMAN_ITEMS = [
   { id: "tabua-fina", name: "Tábua Fina", key: "5", desc: "Ponte comprida e fina para os vãos grandes" },
 ];
 
-const SHAMAN_LIMITS = { maxObjectsPerMap: 10, objectLifetimeSeconds: 30, balloonLifetimeSeconds: 20, placeCooldownMs: 1000 };
+const SHAMAN_LIMITS = { maxObjectsPerMap: 10, placeCooldownMs: 1000 };
+// (v16) Não há mais tempo de vida: o item do xamã fica até o fim do
+// mapa (antes sumia em 30 s, balão 20 s).
 
 // Aparência padrão de um coelho novo.
 const DEFAULT_APPEARANCE = {

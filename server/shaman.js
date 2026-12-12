@@ -155,12 +155,13 @@ function nailFor(objects, item, x, z, angle) {
   return joint || { dx: 0, dz: 0 };
 }
 
-// Uma peça perdeu o apoio (a peça de baixo expirou): ela DESCE até o
-// apoio que ainda existe embaixo dela — não fica flutuando no ar. A ordem
-// importa: de baixo para cima, para a peça de cima apoiar na que já desceu.
+// Uma peça perdeu o apoio (a peça de baixo foi retirada ou sumiu): ela
+// DESCE até o apoio que ainda existe embaixo dela — não fica flutuando
+// no ar. A ordem importa: de baixo para cima, para a peça de cima apoiar
+// na que já desceu.
 // EXCEÇÕES (v10, prego):
 // - tábua PREGADA (fixed): fica FIXA no lugar mesmo se o apoio de baixo
-//   sumir — o prego segura ela no alto até ela mesma expirar. Não desce.
+//   sumir — o prego segura ela no alto até o fim do mapa (v16). Não desce.
 // - tábua no BALÃO (ridesBalloon): SOBE com o balão (o topo acompanha o
 //   balão). Se o balão sumiu, ela perde o apoio e DESCE como as outras
 //   (o prego segurava ela no balão, não no ar).
@@ -203,6 +204,24 @@ function recomputeTops(objects, platforms, nowMs) {
   return changed;
 }
 
+// Itens sem prazo (v16): a peça fica até o FIM DO MAPA — não some mais
+// em 30 s (balão: 20 s). O servidor limpa os objetos na troca de mapa
+// (ver startMap em server.js). expiresAt null = sem prazo, nunca expira;
+// com prazo (só em testes antigos), expira quando o prazo passa.
+function isExpired(obj, nowMs) {
+  return obj.expiresAt != null && obj.expiresAt <= nowMs;
+}
+
+// Retirar uma peça (v16, segurar para remover): tira a peça de id `id`
+// da lista e devolve ela — ou null quando não achou. Quem chama tem que
+// recalcular os apoios depois (recomputeTops), senão as peças que estavam
+// em cima dela ficam flutuando no ar.
+function removeObjectById(objects, id) {
+  const idx = (objects || []).findIndex((o) => o.id === id);
+  if (idx < 0) return null;
+  return objects.splice(idx, 1)[0];
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { SHAMAN_SOLID, isSolidItem, isPlankItem, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, supportInfo, supportTopAt, placeOn, nailFor, recomputeTops };
+  module.exports = { SHAMAN_SOLID, isSolidItem, isPlankItem, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, supportInfo, supportTopAt, placeOn, nailFor, recomputeTops, isExpired, removeObjectById };
 }

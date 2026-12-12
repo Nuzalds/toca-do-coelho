@@ -23,9 +23,10 @@
 // - Xamã: o campeão do mapa anterior vira o xamã do próximo; no mapa 1,
 //   o xamã é o primeiro jogador que entrou.
 // - Itens do xamã (tábua, caixa, balão, trampolim): só o xamã coloca,
-//   no máximo 10 por mapa, somem depois de 30 s (balão: 20 s). Tábua,
-//   caixa e trampolim EMPILHAM (v7): o trampolim pode ir em cima de
-//   caixa ou tábua e continua impulsionando da altura onde foi colocado.
+//   no máximo 10 por mapa, FICAM ATÉ O FIM DO MAPA (v16: antes sumiam
+//   em 30 s, balão 20 s). O xamã tira um item SEGURANDO sobre ele (v16).
+//   Tábua, caixa e trampolim EMPILHAM (v7): o trampolim pode ir em cima
+//   de caixa ou tábua e continua impulsionando da altura onde foi colocado.
 // - Loja: itens de aparência comprados com cenouras (moeda do jogo).
 
 const http = require("http");
@@ -41,12 +42,6 @@ const MAP_DURATION = Math.max(10, parseInt(process.env.TOCA_MAP_DURATION || "", 
 // TOCA_LOUNGE_SECONDS: só para os testes de navegador — o tempo no lounge
 // em segundos (o jogo de verdade usa 60 s). Sem a variável, vale 60 s.
 const LOUNGE_SECONDS = Math.max(5, parseInt(process.env.TOCA_LOUNGE_SECONDS || "", 10) || require("./lounge").LOUNGE_SECONDS);
-// TOCA_OBJECT_LIFETIME_SECONDS: só para os testes de navegador — o tempo
-// de vida das peças do xamã em segundos (o jogo de verdade usa 30 s,
-// balão 20 s). Sem a variável, vale o limite normal. Existe pelo mesmo
-// motivo do TOCA_MAP_DURATION: no renderizador de software tudo demora
-// muito mais que 30 s e as peças sumiriam no meio do teste.
-const OBJECT_LIFETIME_OVERRIDE = parseInt(process.env.TOCA_OBJECT_LIFETIME_SECONDS || "", 10) || 0;
 const logic = require("./logic");
 const { SHAMAN_ITEMS, SHAMAN_LIMITS, CATALOG } = require("../shared/items");
 const shaman = require("./shaman"); // empilhar/apoiar as peças do xamã (v6)
@@ -123,7 +118,7 @@ const game = {
   shaman: null,
   players: new Map(), // ws -> player
   carrots: [], // {id, x, z, y, taken}
-  objects: [], // {id, item, x, z, bottom, top, expiresAt} — bottom/top: vão vertical da peça
+  objects: [], // {id, item, x, z, bottom, top, expiresAt} — bottom/top: vão vertical da peça; expiresAt null = fica até o fim do mapa (v16)
   nextObjectId: 1,
   nextCarrotId: 1,
   timer: null,
@@ -300,14 +295,16 @@ function tick() {
     game.timeLeft -= 1;
     if (game.timeLeft <= 0) { endMap(); return; }
   }
-  // Remove objetos do xamã vencidos. Se uma peça de baixo sumiu, as de
-  // cima DESCEM até o apoio que sobrou (não ficam flutuando no ar) — menos
-  // as tábuas pregadas (v10, fixas) e as que viajam no balão (v10, sobem
-  // com ele). O recomputeTops roda todo segundo (não só quando algo
-  // expira) para a tábua no balão subir junto, sem solavanco.
+  // Remove objetos do xamã vencidos (v16: nenhum vence mais — ficam até
+  // o fim do mapa; o filtro só tira os que têm prazo, se algum dia voltar
+  // a ter). Se uma peça de baixo sumiu, as de cima DESCEM até o apoio que
+  // sobrou (não ficam flutuando no ar) — menos as tábuas pregadas (v10,
+  // fixas) e as que viajam no balão (v10, sobem com ele). O recomputeTops
+  // roda todo segundo (não só quando algo expira) para a tábua no balão
+  // subir junto, sem solavanco.
   const now = Date.now();
   const before = game.objects.length;
-  game.objects = game.objects.filter((o) => o.expiresAt > now);
+  game.objects = game.objects.filter((o) => !shaman.isExpired(o, now));
   const dropped = shaman.recomputeTops(game.objects, map().platforms, now);
   if (game.objects.length !== before || dropped) broadcast({ type: "objects", objects: game.objects });
 }
@@ -983,7 +980,7 @@ wss.on("connection", (ws) => {
       // um balão (a tábua viaja com ele, v10) ou uma plataforma do mapa.
       // Tábua (normal ou fina) ganha PREGO automático (v10): no meio dela,
       // ou na junta quando encosta noutra tábua — e fica FIXA no alto
-      // (não desce quando o apoio de baixo some), até expirar.
+      // (não desce quando o apoio de baixo some), até o fim do mapa (v16).
       let bottom = 0;
       let top;
       let nail = null, fixed = false, ridesBalloon = null;
@@ -998,15 +995,30 @@ wss.on("connection", (ws) => {
         }
       } else {
         // Balão flutua e SOBE (v10, topo 2,2 na hora de colocar, até 6 m):
-        // o topo atual é calculado de placedAt (ver balloonTop).
+        // o topo atual é calculado de placedAt (ver balloonTop). (v16) O
+        // balão não some mais em 20 s: sobe até 6 m e fica lá até o fim
+        // do mapa.
         top = 2.2;
       }
-      const lifetime = OBJECT_LIFETIME_OVERRIDE > 0 ? OBJECT_LIFETIME_OVERRIDE
-        : data.item === "balao" ? SHAMAN_LIMITS.balloonLifetimeSeconds : SHAMAN_LIMITS.objectLifetimeSeconds;
+      // (v16) Sem prazo: o item fica até o fim do mapa (o servidor limpa
+      // os objetos na troca de mapa). expiresAt null = nunca expira.
       player._lastPlace = now;
-      const obj = { id: game.nextObjectId++, item: data.item, x, z, angle, bottom, top, expiresAt: now + lifetime * 1000, placedAt: now, nail, fixed, ridesBalloon };
+      const obj = { id: game.nextObjectId++, item: data.item, x, z, angle, bottom, top, expiresAt: null, placedAt: now, nail, fixed, ridesBalloon };
       game.objects.push(obj);
       broadcast({ type: "objectPlaced", object: obj });
+      return;
+    }
+
+    // Retirar um item do xamã (v16, segurar para remover): só o xamã, só
+    // durante o mapa. Tira a peça e recalcula os apoios — as peças que
+    // estavam em cima dela DESCEM até o apoio que sobrou (igual quando
+    // uma peça de baixo sumia). Avisa todo mundo com a lista nova.
+    if (data.type === "removeObject") {
+      if (!player.isShaman || game.phase !== "playing") return;
+      const removed = shaman.removeObjectById(game.objects, Number(data.id));
+      if (!removed) return;
+      shaman.recomputeTops(game.objects, map().platforms, Date.now());
+      broadcast({ type: "objects", objects: game.objects });
       return;
     }
 

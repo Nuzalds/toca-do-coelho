@@ -31,9 +31,10 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 | ESPAÇO (andando) | Pular para frente, na direção em que está indo |
 | ESPAÇO (parado) | Pular para cima, no lugar |
 | ESPAÇO segurado (com asas) | Voar — sobe até 2,5 de altura |
-| ESPAÇO (colado na parede) | Escalar a parede: apertando PULAR várias vezes, sobe pulinho por pulinho (até 2,5 m) |
+| ESPAÇO (colado na parede) | Escalar a parede: SEGURAR o PULAR colado na parede sobe sem parar até 2,5 m (perto da parede, o coelho gruda nela para escalar; no gelo não escala) |
 | 1, 2, 3, 4 (xamã) | Escolher tábua, caixa, balão ou trampolim (tocar de novo desmarca) |
 | Clique no chão (xamã) | Colocar o item escolhido (sem nada marcado, não coloca nada) |
+| SEGURAR sobre um item (xamã) | Tirar o item colocado (segurar ~0,8 s; o item fica transparente enquanto segura) |
 
 - **Cenoura = 1 ponto** para quem pegou.
 - **Cenouras fixas, em lugar difícil, e cada jogador pega a sua:** cada mapa tem um número fixo de cenouras — mapa 1 = 1, mapa 2 = 2, mapa 3 = 3, mapa 4 = 4 — cada uma num ponto fixo de difícil acesso (em cima de pedra alta, do outro lado da lava, no fim de um corredor do labirinto, no platô). Nada de cenoura aleatória. Quando um coelho pega uma cenoura, ela só some para ele: os outros ainda podem pegar a MESMA cenoura, cada um ganha o seu ponto. Para entrar na toca é preciso ter pego pelo menos 1 cenoura naquele mapa.
@@ -44,6 +45,12 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 ## Os 7 mapas
 
 A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
+
+## Novidades da v16 — itens ficam até o fim do mapa, segurar para remover e escalada que gruda na parede
+
+- **Itens do xamã ficam até o fim do mapa:** a tábua, a caixa, o balão e o trampolim não somem mais depois de 30 s (balão: 20 s) — ficam no mapa até o mapa acabar. O balão continua subindo até 6 m e fica lá em cima. O limite continua 10 itens por mapa.
+- **Segurar para remover:** se o xamã quiser tirar um item que já colocou, é só **ficar segurando sobre ele (~0,8 s, com o mouse ou com o dedo)** — o item fica transparente enquanto segura (o aviso) e some quando completa. Um toque rápido continua colocando como sempre — só o segurar remove. Só o xamã remove os itens dele. Se uma peça estava em cima da que saiu, ela desce até o apoio que sobrou (a tábua pregada continua fixa no alto, como sempre).
+- **Escalada que gruda na parede:** segurar o PULAR colado na parede às vezes não subia até em cima — o coelho parava onde o último passo deixou ele (até 0,25 m da cerca) e a escalada nem engatava, só saía o pulo normal. Agora, segurando o PULAR perto da parede (até 0,5 m), o coelho **gruda na face da parede e escala liso até 2,5 m**. Um toque rápido continua sendo só o pulo normal, e a parede de gelo continua sem escalar.
 
 ## Novidades da v15 — girar a tábua 360°, escalada segurando o PULAR e gelo sem escalada
 
@@ -156,7 +163,7 @@ Prévias dos mapas (vistas de cima, desenhadas a partir dos dados reais do jogo)
 - **Quem vira xamã:** o campeão do mapa anterior vira o xamã do próximo mapa. No mapa 1, o xamã é o primeiro jogador que entrou.
 - O xamã é fácil de reconhecer: fica **em pé, é maior que os outros coelhos (1,35x), usa chapéu de mago roxo com faixa dourada, carrega um cajado com bola dourada e tem um anel dourado no chão** (além da faixa dourada com pena).
 - O menu do xamã fica no **canto superior direito**, recolhível (botão Recolher/Abrir), e some enquanto a loja está aberta — nunca tapa o meio da tela.
-- **Itens do xamã** (só durante a rodada em que é xamã; no máximo 10 por mapa; somem depois de 30 s, balão 20 s):
+- **Itens do xamã** (só durante a rodada em que é xamã; no máximo 10 por mapa; ficam até o fim do mapa; segurar sobre um item colocado tira ele):
   - **Tábua (1):** ponte sobre a lava ou plataforma para andar.
   - **Caixa (2):** degrau para subir — empilhe 2 para chegar bem alto.
   - **Balão (3):** plataforma flutuante que sobe e desce.

@@ -342,9 +342,56 @@ function dist3(ax, ay, az, bx, by, bz) {
   return Math.hypot(ax - bx, ay - by, az - bz);
 }
 
+// Grudar na parede para escalar (v16): devolve a posição colada na
+// face da parede mais perto, quando a beirada do corpo está a até
+// `maxGap` dela — ou null quando não há parede ao alcance. É o conserto
+// da trava da escalada que a dona achou no jogo de verdade: ao andar
+// até a cerca, o coelho para onde o último passo deixou ele — até 0,25 m
+// da face (passo de andar: SPEED 5 x dt 0,05) — e a sonda "colado na
+// parede" (touchingWall) só enxerga até 0,2 m. Parado a 0,204 m, por
+// exemplo, segurar o PULAR sem direção nunca engatava a escalada: só
+// saía o pulo normal de 1,26 m e caía. Com o grude, segurar o PULAR
+// perto da parede puxa o coelho para a face e a escalada engata — a
+// escalada continua só valendo colado na parede (o cliente só chama
+// isto com o PULAR segurado e a subida do pulo já fria, então um toque
+// rápido continua sendo só o pulo normal). Não vale no gelo (o cliente
+// nem chama) nem para plataforma (só parede de verdade).
+// Para cada parede, olha as 4 faces: o vão é a distância da beirada do
+// corpo até a face; o coelho tem que estar na frente do vão da parede
+// (o centro dentro do vão dela, com a folga do raio). Devolve o vão
+// menor, já colado (centro = face ∓ raio).
+function snapToWall(map, x, z, radius, maxGap) {
+  let best = null;
+  for (const w of map.walls || []) {
+    // face norte (o coelho vem do sul, z maior): face em w.z + w.d
+    if (x > w.x - radius && x < w.x + w.w + radius) {
+      const gapN = (z - radius) - (w.z + w.d);
+      if (gapN >= 0 && gapN <= maxGap && (!best || gapN < best.gap)) {
+        best = { gap: gapN, x, z: w.z + w.d + radius };
+      }
+      const gapS = w.z - (z + radius);
+      if (gapS >= 0 && gapS <= maxGap && (!best || gapS < best.gap)) {
+        best = { gap: gapS, x, z: w.z - radius };
+      }
+    }
+    // face oeste/leste (o coelho vem do leste/oeste)
+    if (z > w.z - radius && z < w.z + w.d + radius) {
+      const gapW = (x - radius) - (w.x + w.w);
+      if (gapW >= 0 && gapW <= maxGap && (!best || gapW < best.gap)) {
+        best = { gap: gapW, x: w.x + w.w + radius, z };
+      }
+      const gapE = w.x - (x + radius);
+      if (gapE >= 0 && gapE <= maxGap && (!best || gapE < best.gap)) {
+        best = { gap: gapE, x: w.x - radius, z };
+      }
+    }
+  }
+  return best ? { x: best.x, z: best.z } : null;
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, canClimb, touchingWall, WALL_CLIMB_SPEED, WALL_CLIMB_MAX_Y, toLocalFrame, pointInBox, rotatedRectCorners, rotatedRectsOverlap, closestPointOnCenterline, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
+  module.exports = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, canClimb, touchingWall, snapToWall, WALL_CLIMB_SPEED, WALL_CLIMB_MAX_Y, toLocalFrame, pointInBox, rotatedRectCorners, rotatedRectsOverlap, closestPointOnCenterline, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
 }
 if (typeof window !== "undefined") {
-  window.TOCA_PHYSICS = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, canClimb, touchingWall, WALL_CLIMB_SPEED, WALL_CLIMB_MAX_Y, toLocalFrame, pointInBox, rotatedRectCorners, rotatedRectsOverlap, closestPointOnCenterline, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
+  window.TOCA_PHYSICS = { jumpApex, jumpAirTime, hopDistance, hopDirection, canWallJump, wallJumpVelocity, wallClingWindowMs, canClimb, touchingWall, snapToWall, WALL_CLIMB_SPEED, WALL_CLIMB_MAX_Y, toLocalFrame, pointInBox, rotatedRectCorners, rotatedRectsOverlap, closestPointOnCenterline, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, pointInRect, pointInCenteredRect, inLava, inPit, inThorns, resolveCircleObstacles, hitsWall, stepHitsWall, landingTop, standingOn, abovePlatform, hitsSolidBox, solidBlocked, dist3 };
 }

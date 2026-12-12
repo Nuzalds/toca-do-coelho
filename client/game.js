@@ -2,8 +2,10 @@
 // Câmera e fundo FIXOS (não rolam): só os coelhos se movem.
 // Controles: WASD/setas = andar, ESPAÇO = pular (ou VOAR, com asas: segure
 // ESPAÇO para subir). Colado numa parede, SEGURE ESPAÇO para escalar
-// (v15; no gelo não escala). Xamã: teclas 1-5 escolhem o item, clique no
-// chão coloca; R/Q giram a tábua fantasma (v15).
+// (v15; no gelo não escala; v16: perto da parede ele gruda nela para
+// escalar). Xamã: teclas 1-5 escolhem o item, clique no chão coloca;
+// SEGURAR sobre um item colocado tira ele (v16); R/Q giram a tábua
+// fantasma (v15). Os itens ficam até o fim do mapa (v16).
 // Tábua (normal ou fina): o fantasma transparente segue o mouse/dedo e
 // soltar confirma (v10).
 
@@ -23,6 +25,7 @@ const Game = {
   remotes: new Map(), // nickname -> {group, animated, x, y, z, tx, ty, tz, emote, isShaman}
   shamanObjects: new Map(), // id -> {mesh, data}
   ghost: null, // tábua fantasma (v10): {item, x, z, angle, mesh} ou null (v15: angle gira 360°)
+  removeHold: null, // segurar para remover (v16): {id, mesh, startX, startY, fired, hintTimer, fireTimer} ou null
   isShaman: false,
   selectedShamanItem: "tabua",
   shamanMenuOpen: false, // o menu do xamã começa recolhido (não tapa o jogo)
@@ -627,6 +630,8 @@ function bindKeys() {
   // botão confirma (a tábua fica da cor, com o prego). Item que não é
   // tábua continua colocando no clique de sempre.
   canvas.addEventListener("mousemove", (e) => {
+    // Segurar para remover (v16): arrastar para longe cancela o segurar.
+    if (Game.removeHold && Math.hypot(e.clientX - Game.removeHold.startX, e.clientY - Game.removeHold.startY) > REMOVE_MOVE_PX) cancelRemoveHold();
     if (Game.isShaman && Game.joined && isPlankItem(Game.selectedShamanItem)) {
       const p = groundPoint(e.clientX, e.clientY);
       if (p) showGhost(p.x, p.z);
@@ -635,12 +640,25 @@ function bindKeys() {
     }
   });
   canvas.addEventListener("mousedown", (e) => {
-    if (Game.isShaman && Game.joined && isPlankItem(Game.selectedShamanItem)) {
-      const p = groundPoint(e.clientX, e.clientY);
-      if (p) showGhost(p.x, p.z);
+    if (Game.isShaman && Game.joined) {
+      // Segurar para remover (v16): o mouse desceu sobre um item — pode
+      // ser um segurar (remove) ou um clique rápido (coloca, como sempre).
+      const hit = objectAt(e.clientX, e.clientY);
+      if (hit) startRemoveHold(hit, e.clientX, e.clientY);
+      if (isPlankItem(Game.selectedShamanItem)) {
+        const p = groundPoint(e.clientX, e.clientY);
+        if (p) showGhost(p.x, p.z);
+      }
     }
   });
   canvas.addEventListener("mouseup", (e) => {
+    // Segurar para remover (v16): se o segurar removeu o item, este
+    // mouseup não coloca nada — senão nascia um item em cima do que
+    // acabou de sair. Cancela o segurar antes de tudo, para nenhum
+    // temporizador ficar correndo depois que o mouse já soltou.
+    const fired = Game.removeHold && Game.removeHold.fired;
+    cancelRemoveHold();
+    if (fired) return;
     if (!Game.isShaman || !Game.joined || !Game.selectedShamanItem) return;
     if (isPlankItem(Game.selectedShamanItem)) {
       const p = groundPoint(e.clientX, e.clientY);
@@ -655,6 +673,22 @@ function bindKeys() {
   canvas.addEventListener("touchstart", (e) => {
     e.preventDefault();
     const t = e.changedTouches[0];
+    if (Game.isShaman && Game.joined) {
+      const hit = objectAt(t.clientX, t.clientY);
+      if (hit) {
+        // Segurar para remover (v16): o toque começou sobre um item —
+        // espera para ver se é um toque rápido (coloca, como sempre) ou
+        // um segurar (remove). Não coloca na hora, senão o item novo
+        // nascia junto com o que vai sair; o colocar fica para o
+        // touchend (só quando não for um segurar).
+        startRemoveHold(hit, t.clientX, t.clientY);
+        if (isPlankItem(Game.selectedShamanItem)) {
+          const p = groundPoint(t.clientX, t.clientY);
+          if (p) showGhost(p.x, p.z);
+        }
+        return;
+      }
+    }
     if (Game.isShaman && Game.joined && isPlankItem(Game.selectedShamanItem)) {
       const p = groundPoint(t.clientX, t.clientY);
       if (p) showGhost(p.x, p.z);
@@ -665,6 +699,8 @@ function bindKeys() {
   canvas.addEventListener("touchmove", (e) => {
     e.preventDefault();
     const t = e.changedTouches[0];
+    // Segurar para remover (v16): arrastar para longe cancela o segurar.
+    if (Game.removeHold && Math.hypot(t.clientX - Game.removeHold.startX, t.clientY - Game.removeHold.startY) > REMOVE_MOVE_PX) cancelRemoveHold();
     if (Game.ghost) {
       const p = groundPoint(t.clientX, t.clientY);
       if (p) showGhost(p.x, p.z);
@@ -672,6 +708,17 @@ function bindKeys() {
   }, { passive: false });
   canvas.addEventListener("touchend", (e) => {
     e.preventDefault();
+    const t = e.changedTouches[0];
+    const hadHold = !!Game.removeHold;
+    const fired = Game.removeHold && Game.removeHold.fired;
+    cancelRemoveHold();
+    if (fired) return; // removeu segurando: não coloca nada
+    if (hadHold && t && Game.isShaman && Game.joined && Game.selectedShamanItem && !isPlankItem(Game.selectedShamanItem)) {
+      // Toque rápido sobre um item (v16): o colocar ficou esperando o
+      // segurar — coloca agora, no ponto onde o dedo soltou.
+      placeShamanAt(t.clientX, t.clientY);
+      return;
+    }
     if (Game.ghost) confirmGhost();
   }, { passive: false });
 }
@@ -810,6 +857,91 @@ function placeShamanAt(clientX, clientY) {
   }
 }
 
+// Segurar para remover (v16): o xamã tira um item já colocado SEGURANDO
+// sobre ele (~0,8 s, mouse ou dedo). Um toque rápido continua colocando
+// como sempre — só o segurar remove. Enquanto segura, o item fica
+// transparente (o aviso de que vai sair); soltou antes, volta ao normal
+// e nada acontece. Só o xamã remove, e só os itens dele (só ele coloca
+// item no mapa). Arrastar o dedo/mouse para longe cancela o segurar.
+const REMOVE_HOLD_MS = 800;
+const REMOVE_HINT_MS = 300;
+const REMOVE_MOVE_PX = 40;
+
+// A peça do xamã sob o mouse/dedo, ou null — raio contra as malhas das
+// peças (o fantasma não entra: não está em Game.shamanObjects).
+function objectAt(clientX, clientY) {
+  if (!Game.renderer || !Game.camera) return null;
+  const rect = Game.renderer.domElement.getBoundingClientRect();
+  const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+  const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera({ x: nx, y: ny }, Game.camera);
+  const meshes = [...Game.shamanObjects.values()].map((o) => o.mesh);
+  if (!meshes.length) return null;
+  const hits = ray.intersectObjects(meshes, true);
+  if (!hits.length) return null;
+  let node = hits[0].object;
+  while (node) {
+    for (const [id, entry] of Game.shamanObjects) {
+      if (entry.mesh === node) return { id, data: entry.data, mesh: entry.mesh };
+    }
+    node = node.parent;
+  }
+  return null;
+}
+
+// O aviso do segurar: o item fica transparente enquanto o xamã segura
+// (depois de 0,3 s); soltar antes volta ao normal.
+function setRemoveHighlight(entry, on) {
+  if (!entry || !entry.mesh) return;
+  entry.mesh.traverse((m) => {
+    if (!m.material) return;
+    if (on) {
+      if (m.userData._removeOrigOpacity === undefined) {
+        m.userData._removeOrigOpacity = m.material.opacity;
+        m.userData._removeOrigTransparent = m.material.transparent;
+      }
+      m.material.transparent = true;
+      m.material.opacity = 0.45;
+    } else if (m.userData._removeOrigOpacity !== undefined) {
+      m.material.opacity = m.userData._removeOrigOpacity;
+      m.material.transparent = m.userData._removeOrigTransparent;
+      delete m.userData._removeOrigOpacity;
+      delete m.userData._removeOrigTransparent;
+    }
+  });
+}
+
+function startRemoveHold(hit, clientX, clientY) {
+  cancelRemoveHold();
+  const hold = { id: hit.id, startX: clientX, startY: clientY, fired: false, hintTimer: null, fireTimer: null };
+  hold.hintTimer = setTimeout(() => {
+    const entry = Game.shamanObjects.get(hold.id);
+    if (entry && Game.removeHold === hold) setRemoveHighlight(entry, true);
+  }, REMOVE_HINT_MS);
+  hold.fireTimer = setTimeout(() => {
+    if (Game.removeHold !== hold) return;
+    hold.fired = true;
+    const entry = Game.shamanObjects.get(hold.id);
+    if (entry) setRemoveHighlight(entry, false);
+    TocaSocket.send({ type: "removeObject", id: hold.id });
+    toast("Item removido.");
+  }, REMOVE_HOLD_MS);
+  Game.removeHold = hold;
+}
+
+function cancelRemoveHold() {
+  const hold = Game.removeHold;
+  Game.removeHold = null;
+  if (!hold) return;
+  clearTimeout(hold.hintTimer);
+  clearTimeout(hold.fireTimer);
+  if (!hold.fired) {
+    const entry = Game.shamanObjects.get(hold.id);
+    if (entry) setRemoveHighlight(entry, false);
+  }
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = Game.clock.getDelta(); // tempo real desde o quadro anterior
@@ -930,8 +1062,22 @@ function animate() {
   // isso, um toque rápido no PULAR colado na parede virava um pulinho
   // de 0,17 m em vez do pulo normal de 1,26 m (a escalada sobrescrevia
   // a velocidade do pulo no quadro seguinte ao pulo).
+  // Grudar na parede (v16): ao andar até a cerca, o coelho para onde o
+  // último passo deixou ele — até 0,25 m da face (passo de andar: SPEED
+  // 5 x dt 0,05) — e a sonda "colado" só enxerga até 0,2 m. Parado a
+  // 0,204 m, por exemplo, segurar o PULAR sem direção nunca engatava a
+  // escalada: só saía o pulo normal de 1,26 m e caía — "não vai até em
+  // cima, trava". Perto da parede (até 0,5 m), com o PULAR segurado e a
+  // subida do pulo já fria, o coelho gruda na face e escala. Um toque
+  // rápido não gruda (o botão já soltou quando a subida esfria) — o pulo
+  // normal continua igual. No gelo não gruda.
+  let climbSnap = null;
+  if (Game.keys[" "] && !Game.pos.grounded && Game.pos.vy <= P.WALL_CLIMB_SPEED &&
+      Game.pos.y < P.WALL_CLIMB_MAX_Y && !map.slippery) {
+    climbSnap = P.snapToWall(map, Game.pos.x, Game.pos.z, 0.35, 0.5);
+  }
   const climbing = Game.pos.vy <= P.WALL_CLIMB_SPEED && P.canClimb(Game.keys[" "], Game.pos.grounded, Game.pos.y, map.slippery,
-    wallBlocked || P.touchingWall(map, Game.pos.x, Game.pos.z, 0.35));
+    wallBlocked || P.touchingWall(map, Game.pos.x, Game.pos.z, 0.35) || !!climbSnap);
   if (hasWings() && Game.keys[" "]) {
     // Voar: segure ESPAÇO para subir (até 2,5 de altura). Se já estiver
     // acima disso (ex.: no platô do mapa 3), o voo só segura a altura.
@@ -945,6 +1091,11 @@ function animate() {
     Game.pos.hopActive = false;
   } else if (climbing) {
     Game.flying = false;
+    // Grudou na parede (v16): cola o coelho na face antes de subir — só
+    // se o lugar grudado não for dentro de uma peça sólida ao lado.
+    if (climbSnap && !P.hitsSolidBox(solids, climbSnap.x, climbSnap.z, 0.35, Game.pos.y, RABBIT_HEIGHT)) {
+      Game.pos.x = climbSnap.x; Game.pos.z = climbSnap.z;
+    }
     const newY = Math.min(Game.pos.y + P.WALL_CLIMB_SPEED * dt, P.WALL_CLIMB_MAX_Y);
     // Não subir para dentro de uma coisa sólida ao lado da parede
     // (tábua/caixa colocada ali pelo xamã): fica parado na altura.
@@ -1273,6 +1424,7 @@ function handleServerMessage(data) {
 
   if (data.type === "mapStart") {
     Game.phase = "playing";
+    cancelRemoveHold(); // o mapa trocou: nenhum segurar fica pendurado
     Game.map = data.map;
     Game.isShaman = data.shaman === Game.myNick;
     rebuildMyRabbit();
@@ -1298,6 +1450,12 @@ function handleServerMessage(data) {
   }
   if (data.type === "lounge") {
     enterLounge(data);
+    return;
+  }
+  if (data.type === "objects") {
+    // Lista nova de objetos (v16: depois de remover um item, o servidor
+    // manda a lista — o desenho some na hora, sem esperar o "state").
+    syncObjects(data.objects || []);
     return;
   }
   if (data.type === "state") {
