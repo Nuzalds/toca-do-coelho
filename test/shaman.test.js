@@ -62,7 +62,13 @@ test("apoio sumiu: a peça de cima DESCE até o apoio que sobrou (não flutua)",
   const changed = shaman.recomputeTops(rest, []);
   assert.equal(changed, true);
   assert.deepEqual({ bottom: rest[0].bottom, top: rest[0].top }, { bottom: 0, top: 1.0 });
-  assert.deepEqual({ bottom: rest[1].bottom, top: rest[1].top }, { bottom: 1.0, top: 1.2 });
+  // (v17) A tábua sem prego não teleporta: ela CAI do lugar onde está
+  // (bottom 2) até o apoio que sobrou (restBottom 1) — a queda recomeça
+  // (placedAt é agora) e a simulação chega em 1.
+  assert.strictEqual(rest[1].restBottom, 1.0);
+  assert.strictEqual(rest[1].bottom, 2.0);
+  const tLand = P.plankFallTime(rest[1].bottom, rest[1].restBottom);
+  assert.ok(Math.abs(P.plankFallY(rest[1].bottom, rest[1].restBottom, tLand) - 1.0) < 0.001);
   // nada mudou se nada expirou
   assert.equal(shaman.recomputeTops(rest, []), false);
 });

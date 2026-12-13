@@ -115,12 +115,15 @@ test("tábua pregada fica fixa no alto mesmo sem o apoio de baixo", () => {
   assert.strictEqual(changed, false, "a tábua pregada não se mexeu");
   assert.strictEqual(rest[0].bottom, 1.0);
   assert.strictEqual(rest[0].top, 1.2);
-  // sem prego, a mesma tábua DESCE até o chão
+  // sem prego, a mesma tábua CAI até o chão (v17: não teleporta — a queda
+  // recomeça do lugar onde ela está e o descanso é o chão)
   const loose = [{ id: 2, item: "tabua", x: 1, z: 1, bottom: 1.0, top: 1.2, fixed: false }];
   const changedLoose = shaman.recomputeTops(loose, []);
   assert.strictEqual(changedLoose, true);
-  assert.strictEqual(loose[0].bottom, 0);
-  assert.strictEqual(loose[0].top, 0.2);
+  assert.strictEqual(loose[0].restBottom, 0);
+  assert.strictEqual(loose[0].bottom, 1.0);
+  const tLandLoose = P.plankFallTime(loose[0].bottom, loose[0].restBottom);
+  assert.ok(Math.abs(P.plankFallY(loose[0].bottom, loose[0].restBottom, tLandLoose) - 0) < 0.001);
 });
 
 // Balão subindo: começa em 2,2, sobe 0,7 por segundo e para em 6,0.
@@ -157,13 +160,16 @@ test("tábua no balão sobe junto com ele", () => {
   assert.strictEqual(changed, true);
   assert.ok(Math.abs(objects[1].bottom - 5.7) < 0.001, `tábua subiu para ${objects[1].bottom}`);
   assert.ok(Math.abs(objects[1].top - 5.9) < 0.001);
-  // balão sumiu: a tábua perde o apoio e DESCE até o chão
+  // balão sumiu: a tábua perde o apoio e CAI até o chão (v17: a queda
+  // recomeça do lugar onde ela está — o descanso é o chão)
   const rest = [objects[1]];
   const dropped = shaman.recomputeTops(rest, [], now + 6000);
   assert.strictEqual(dropped, true);
   assert.strictEqual(rest[0].ridesBalloon, null);
-  assert.strictEqual(rest[0].bottom, 0);
-  assert.strictEqual(rest[0].top, 0.2);
+  assert.strictEqual(rest[0].restBottom, 0);
+  assert.strictEqual(rest[0].bottom, 5.7); // ainda caindo de 5,7
+  const tLandDrop = P.plankFallTime(rest[0].bottom, rest[0].restBottom);
+  assert.ok(Math.abs(P.plankFallY(rest[0].bottom, rest[0].restBottom, tLandDrop) - 0) < 0.001);
 });
 
 // Tábua fina empilha como as outras: em cima de caixa e de tábua.

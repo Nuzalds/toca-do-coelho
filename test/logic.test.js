@@ -372,7 +372,7 @@ test("lava: pular da pedra a 60 fps não queima (bug da rodada 6)", () => {
   assert.equal(burns(0, 0, 0), true, "no meio da lava, sem pedra, tem que queimar");
 });
 
-test("itens do xamã existem e são 5 ferramentas de ajuda", () => {
+test("itens do xamã existem e são 6 ferramentas de ajuda", () => {
   const ids = SHAMAN_ITEMS.map((i) => i.id);
-  assert.deepEqual(ids, ["tabua", "caixa", "balao", "trampolim", "tabua-fina"]);
+  assert.deepEqual(ids, ["tabua", "caixa", "balao", "trampolim", "tabua-fina", "mola"]);
 });

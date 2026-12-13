@@ -34,6 +34,44 @@ function isPlankItem(item) {
 const P = require("../shared/physics");
 const { BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt } = P;
 
+// Tábua sem prego (v17): ela CAI do ponto onde foi colocada até o
+// descanso (restBottom) e para lá, rodopiando. O descanso é o apoio de
+// onde ela foi colocada (chão, plataforma ou peça) — o servidor calcula
+// uma vez, na hora de colocar, e o cliente simula a queda a partir de
+// placedAt (todo mundo vê a mesma queda, e quem entra depois também).
+// Tempo até pousar (queda livre de bottom até restBottom, g = 22).
+function plankLandAge(obj) {
+  const h = SHAMAN_SOLID[obj.item] ? SHAMAN_SOLID[obj.item].h : 0;
+  const y0 = obj.bottom || 0;
+  const rest = obj.restBottom !== undefined ? obj.restBottom : y0;
+  return Math.sqrt(2 * Math.max(0, y0 - rest) / P.PLANK_FALL_G);
+}
+// A tábua sem prego já pousou? (só vale para tábua sem prego e fora do
+// balão: com prego ela não cai; no balão ela viaja com ele.) Sem
+// placedAt (objeto antigo, sem a física da queda), ela já pousou há
+// muito tempo — trata como pousada.
+function plankLanded(obj, nowMs) {
+  if (!isPlankItem(obj.item) || obj.nail || obj.ridesBalloon) return true;
+  const now = nowMs === undefined ? Date.now() : nowMs;
+  const age = obj.placedAt === undefined ? Infinity : (now - obj.placedAt) / 1000;
+  return age >= plankLandAge(obj);
+}
+// Topo atual da peça (para apoio e colisão): a tábua sem prego que ainda
+// está caindo NÃO é apoio (ela está se mexendo) — devolve null. A que já
+// pousou apoia no descanso + altura. As outras peças, o topo de sempre.
+// Sem restBottom (objeto antigo, sem a física da queda), o descanso é o
+// próprio bottom (a peça está parada onde está).
+function plankCurrentTop(obj, nowMs) {
+  if (isPlankItem(obj.item) && !obj.nail && !obj.ridesBalloon) {
+    if (!plankLanded(obj, nowMs)) return null;
+    const h = SHAMAN_SOLID[obj.item].h;
+    const rest = obj.restBottom !== undefined ? obj.restBottom : (obj.bottom || 0);
+    return rest + h;
+  }
+  if (obj.item === "balao") return balloonTopAt(obj.placedAt || nowMs, nowMs);
+  return obj.top;
+}
+
 // O apoio de uma peça nova no ponto (x, z): o topo mais alto entre as
 // peças sólidas, os balões (topo atual, que sobe) e as plataformas do mapa
 // cujo vão o ponto cai dentro — com uma folguinha de 0,2 para o clique
@@ -41,13 +79,19 @@ const { BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, 
 // maxTop: só conta apoios com topo até essa altura — ao recalcular uma
 // peça que perdeu o apoio, as peças que estão EM CIMA dela não contam
 // (senão a peça de baixo "subia" para cima da de cima).
-// Devolve {top, balloonId}: balloonId é o balão que dá o apoio (quando o
-// apoio é um balão, a tábua viaja com ele); null quando não é balão.
+// Devolve {top, balloonId, supportId, movingSupport}: balloonId é o balão
+// que dá o apoio (quando o apoio é um balão, a tábua viaja com ele); null
+// quando não é balão. supportId é a peça que dá o apoio (null quando é
+// plataforma do mapa ou chão). movingSupport é true quando o melhor apoio
+// seria uma tábua sem prego AINDA CAINDO — não dá para empilhar em cima
+// dela (ela está se mexendo); é para esperar ela pousar.
 function supportInfo(objects, platforms, x, z, exceptId, maxTop, nowMs) {
   const ceiling = maxTop === undefined ? Infinity : maxTop;
   const now = nowMs === undefined ? Date.now() : nowMs;
   let best = 0;
   let balloonId = null;
+  let supportId = null;
+  let bestMoving = -Infinity; // topo de descanso da tábua caindo mais alta
   for (const o of objects || []) {
     if (o.id === exceptId) continue;
     if (o.item === "balao") {
@@ -55,28 +99,41 @@ function supportInfo(objects, platforms, x, z, exceptId, maxTop, nowMs) {
       const top = balloonTopAt(o.placedAt || now, now);
       if (top > ceiling + 0.01) continue;
       if (Math.abs(x - o.x) <= 0.45 + 0.2 && Math.abs(z - o.z) <= 0.45 + 0.2) {
-        if (top > best) { best = top; balloonId = o.id; }
+        if (top > best) { best = top; balloonId = o.id; supportId = o.id; }
       }
       continue;
     }
     if (!isSolidItem(o.item)) continue;
-    if (o.top > ceiling + 0.01) continue;
+    // Tábua sem prego caindo: não é apoio (está se mexendo). Guarda o
+    // topo de descanso dela: se ele for o apoio mais alto do ponto, quem
+    // chama recusa o empilhar (é para esperar ela pousar).
+    const top = plankCurrentTop(o, now);
+    if (top === null) {
+      const dim0 = SHAMAN_SOLID[o.item];
+      const l0 = P.toLocalFrame(x, z, o.x, o.z, o.angle || 0);
+      if (Math.abs(l0.x) <= dim0.w / 2 + 0.2 && Math.abs(l0.z) <= dim0.d / 2 + 0.2) {
+        const restTop = (o.restBottom !== undefined ? o.restBottom : 0) + dim0.h;
+        if (restTop > bestMoving) bestMoving = restTop;
+      }
+      continue;
+    }
+    if (top > ceiling + 0.01) continue;
     const dim = SHAMAN_SOLID[o.item];
     // Tábua girada (v15): o ponto tem que cair dentro do retângulo
     // GIRADO da peça (o teste é no quadro local dela) — com a folguinha
     // de 0,2 de sempre.
     const l = P.toLocalFrame(x, z, o.x, o.z, o.angle || 0);
     if (Math.abs(l.x) <= dim.w / 2 + 0.2 && Math.abs(l.z) <= dim.d / 2 + 0.2) {
-      if (o.top > best) { best = o.top; balloonId = null; }
+      if (top > best) { best = top; balloonId = null; supportId = o.id; }
     }
   }
   for (const p of platforms || []) {
     if (p.top > ceiling + 0.01) continue;
     if (Math.abs(x - p.x) <= p.w / 2 + 0.2 && Math.abs(z - p.z) <= p.d / 2 + 0.2) {
-      if (p.top > best) { best = p.top; balloonId = null; }
+      if (p.top > best) { best = p.top; balloonId = null; supportId = null; }
     }
   }
-  return { top: best, balloonId };
+  return { top: best, balloonId, supportId, movingSupport: bestMoving > best + 0.001 };
 }
 
 function supportTopAt(objects, platforms, x, z, exceptId, maxTop, nowMs) {
@@ -165,6 +222,11 @@ function nailFor(objects, item, x, z, angle) {
 // - tábua no BALÃO (ridesBalloon): SOBE com o balão (o topo acompanha o
 //   balão). Se o balão sumiu, ela perde o apoio e DESCE como as outras
 //   (o prego segurava ela no balão, não no ar).
+// (v17, tábua sem prego): o que desce é o DESCANSO (restBottom), não o
+// ponto de onde ela caiu (bottom). Se ela já pousou e o apoio sumiu, a
+// queda RECOMEÇA da posição atual (bottom = altura atual, placedAt =
+// agora, angle = ângulo atual) — ela cai de novo até o apoio novo. Se
+// ainda está caindo, só o destino muda (ela continua caindo até lá).
 // Retorna true se alguma peça mudou de lugar.
 function recomputeTops(objects, platforms, nowMs) {
   const now = nowMs === undefined ? Date.now() : nowMs;
@@ -172,8 +234,9 @@ function recomputeTops(objects, platforms, nowMs) {
   solids.sort((a, b) => a.bottom - b.bottom);
   let changed = false;
   for (const o of solids) {
-    // Tábua pregada e fora do balão: fixa, não se mexe.
-    if (isPlankItem(o.item) && o.fixed && !o.ridesBalloon) continue;
+    // Tábua pregada (vermelho OU amarelo) e fora do balão: presa no
+    // prego, não se mexe.
+    if (isPlankItem(o.item) && o.nail && !o.ridesBalloon) continue;
     if (o.ridesBalloon) {
       // Tábua no balão: acompanha o balão. Se o balão sumiu, perde o
       // apoio e cai no cálculo normal abaixo (desce até o próximo apoio).
@@ -190,6 +253,32 @@ function recomputeTops(objects, platforms, nowMs) {
         continue;
       }
       o.ridesBalloon = null;
+    }
+    // Tábua sem prego (v17): o descanso é que muda. Se já pousou e o
+    // apoio novo é mais baixo, a queda recomeça da altura atual.
+    // Sem restBottom/placedAt (objeto antigo), o descanso é o próprio
+    // bottom e ela já pousou há muito tempo.
+    if (isPlankItem(o.item) && !o.nail) {
+      const h = SHAMAN_SOLID[o.item].h;
+      const rest0 = o.restBottom !== undefined ? o.restBottom : (o.bottom || 0);
+      const age = o.placedAt === undefined ? Infinity : Math.max(0, (now - o.placedAt) / 1000);
+      const tLand = P.plankFallTime(o.bottom || 0, rest0);
+      const currentY = P.plankFallY(o.bottom || 0, rest0, age);
+      const landed = age >= tLand;
+      const newRest = supportTopAt(objects, platforms, o.x, o.z, o.id, currentY, now);
+      const oldRest = rest0;
+      if (Math.abs(newRest - oldRest) > 0.001) {
+        if (landed) {
+          // Pousou e perdeu o apoio: cai de novo, daqui mesmo.
+          o.bottom = currentY;
+          o.angle = P.plankFallAngle(o.angle || 0, age, tLand);
+          o.placedAt = now;
+          o.top = currentY + h;
+        }
+        o.restBottom = newRest;
+        changed = true;
+      }
+      continue;
     }
     // o apoio só pode estar ABAIXO de onde a peça está agora (o.bottom):
     // a peça que estava em cima dela não é apoio, é carga.
@@ -223,5 +312,5 @@ function removeObjectById(objects, id) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { SHAMAN_SOLID, isSolidItem, isPlankItem, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, supportInfo, supportTopAt, placeOn, nailFor, recomputeTops, isExpired, removeObjectById };
+  module.exports = { SHAMAN_SOLID, isSolidItem, isPlankItem, BALLOON_BASE_TOP, BALLOON_RISE_PER_SECOND, BALLOON_MAX_TOP, balloonTop, balloonTopAt, supportInfo, supportTopAt, placeOn, nailFor, recomputeTops, isExpired, removeObjectById, plankLandAge, plankLanded, plankCurrentTop };
 }

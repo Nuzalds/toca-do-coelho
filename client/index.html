@@ -77,11 +77,15 @@
   <details>
     <summary>Como jogar</summary>
     <ul>
-      <li><b>WASD ou setas:</b> andar</li>
+      <li><b>WASD ou setas:</b> andar — <b>duas teclas juntas</b> andam na diagonal (ex.: W+A), e o pulo vai na diagonal junto</li>
       <li><b>ESPAÇO:</b> pular — com asas equipadas, <b>segure ESPAÇO para voar</b> (até 2,5 de altura). <b>Colado numa parede, segure ESPAÇO para escalar</b> a parede (no gelo não escala)</li>
       <li><b>Cenoura:</b> vale 1 ponto. <b>Primeiro a entrar na toca:</b> +2 pontos de bônus</li>
-      <li><b>Xamã:</b> o campeão do mapa anterior vira o xamã — teclas <b>1-5</b> escolhem tábua, caixa, balão ou trampolim; <b>clique no chão</b> para colocar e ajudar os outros coelhos; <b>R</b> gira a tábua antes de colocar (Q gira para o outro lado)</li>
-      <li><b>📱 No celular:</b> use os botões na tela — setas para andar, <b>PULAR</b> para pular (segure para voar com asas; colado numa parede, segure para escalar) e <b>toque no chão</b> para o xamã colocar o item; o botão <b>↻</b> gira a tábua antes de colocar</li>
+      <li><b>Xamã:</b> o campeão do mapa anterior vira o xamã — teclas <b>1-6</b> escolhem tábua, caixa, balão, trampolim, tábua fina ou mola; <b>clique no chão</b> para colocar e ajudar os outros coelhos; <b>R</b> gira a tábua antes de colocar (Q gira para o outro lado)</li>
+      <li><b>🔩 Tábua com prego:</b> a tábua sem prego <b>CAI</b> com a gravidade e gira até bater no chão (e empurra quem estiver no caminho); com <b>prego vermelho</b> ela fica <b>fixa</b> no lugar; com <b>prego amarelo</b> ela <b>balança</b> em volta do prego (ponte que balança, gangorra). Troque o prego com a tecla <b>N</b> (ou no botão do menu do xamã) — o pontinho do prego aparece no fantasma na cor do tipo. A <b>rodinha do mouse</b> (ou ▲▼ no celular) levanta a tábua no ar antes de colocar</li>
+      <li><b>🌀 Mola:</b> o xamã coloca a mola <b>no ar</b> (rodinha do mouse ou ▲▼ no celular escolhem a altura, até 6 m) — quem <b>encostar</b> nela voa <b>bem alto</b> (bem mais que o trampolim) e cai de volta normalmente</li>
+      <li><b>🎈 Balão:</b> o balão do xamã tem uma <b>cordinha</b> — aperte <b>PULAR embaixo da cesta</b> para se prender nela e voar junto com o balão subindo; aperte PULAR de novo (ou ande para longe) para soltar. <b>Pular em cima do balão</b> também leva o coelho junto para cima!</li>
+      <li><b>📱 No celular:</b> use o <b>joystick</b> na tela para andar em qualquer direção (inclusive na diagonal) e o botão <b>PULAR</b> do lado dele para pular (segure para voar com asas; colado numa parede, segure para escalar); <b>toque no chão</b> para o xamã colocar o item; o botão <b>↻</b> gira a tábua antes de colocar. <b>Virou o celular?</b> O mapa inteiro cabe na tela na horizontal também</li>
+      <li><b>🛋️ Lounge:</b> depois do último mapa, dá para conversar, ver o telão e dançar — e o botão <b>🚪 Sair do lounge</b> volta para a tela inicial quando quiser</li>
       <li><b>Mapa 3:</b> a toca fica lá em cima — só entra com a ajuda do xamã</li>
     </ul>
   </details>
@@ -183,16 +187,17 @@
   <button id="btnCloseShop">Sair</button>
 </div>
 
-<!-- Controles de toque (só aparecem em telas de toque: celular/tablet) -->
+<!-- Controles de toque (só aparecem em telas de toque: celular/tablet).
+     Joystick (v17): arraste o dedo para andar em qualquer direção,
+     inclusive na diagonal — o D-pad de 4 direções saiu. -->
 <div id="touchControls" style="display:none;">
-  <div id="dpad">
-    <button class="tbtn" data-key="w" aria-label="Andar para frente">▲</button>
-    <button class="tbtn" data-key="a" aria-label="Andar para a esquerda">◀</button>
-    <button class="tbtn" data-key="s" aria-label="Andar para trás">▼</button>
-    <button class="tbtn" data-key="d" aria-label="Andar para a direita">▶</button>
+  <div id="joystick" aria-label="Joystick: arraste para andar">
+    <div id="stickKnob"></div>
   </div>
   <button id="touchJump" aria-label="Pular">PULAR</button>
   <button id="touchRotate" aria-label="Girar a tábua" style="display:none;">↻</button>
+  <button id="touchLiftUp" aria-label="Levantar o fantasma" style="display:none;">▲</button>
+  <button id="touchLiftDown" aria-label="Abaixar o fantasma" style="display:none;">▼</button>
 </div>
 
 <!-- Menu do xamã -->
@@ -207,6 +212,7 @@
   <div id="loungeBoard"></div>
   <p id="loungeCountdown"></p>
   <button id="btnReady">✅ Pronto!</button>
+  <button id="btnLeaveLounge" class="auth">🚪 Sair do lounge</button>
   <button id="btnRankingLounge" class="auth">🏆 Ranking</button>
   <h4>💬 Chat</h4>
   <div id="chatLog"></div>

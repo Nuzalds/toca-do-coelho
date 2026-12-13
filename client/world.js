@@ -1000,28 +1000,43 @@ function buildGoldenCarrotMesh() {
   return group;
 }
 
-// Objeto do xamã (tábua, caixa, balão, trampolim).
+// Objeto do xamã (tábua, caixa, balão, trampolim, mola).
 function buildShamanObjectMesh(obj) {
   const group = new THREE.Group();
-  if (obj.item === "tabua") {
+  if (obj.item === "tabua" || obj.item === "tabua-fina") {
+    // Tábua (v17): o grupo do PIVÔ fica no ponto do prego (dx, h/2, dz)
+    // e a tábua é desenhada deslocada para o outro lado — assim o giro
+    // do prego AMARELO é em volta do prego, não do meio da tábua (ponte
+    // que balança, gangorra). Sem prego amarelo o pivô não gira (o
+    // rotation.z fica em 0). O prego aparece na cor do tipo: vermelho
+    // fixa, amarelo balança. Sem prego, não há pino nenhum (a tábua cai).
+    const isThin = obj.item === "tabua-fina";
+    const w = isThin ? 4.5 : 3, h = isThin ? 0.15 : 0.2, d = isThin ? 0.5 : 0.8;
+    const ndx = obj.nail ? (obj.nail.dx || 0) : 0;
+    const ndz = obj.nail ? (obj.nail.dz || 0) : 0;
+    const pivot = new THREE.Group();
+    pivot.position.set(ndx, h / 2, ndz);
     const plank = new THREE.Mesh(
-      new THREE.BoxGeometry(3, 0.2, 0.8),
+      new THREE.BoxGeometry(w, h, d),
       new THREE.MeshStandardMaterial({ map: woodTexture() })
     );
-    plank.position.y = 0.1;
+    plank.position.set(-ndx, 0, -ndz);
     plank.castShadow = true;
     plank.receiveShadow = true;
-    group.add(plank);
-  } else if (obj.item === "tabua-fina") {
-    // tábua fina (v10): comprida e fina, para ponte nos vãos grandes
-    const plank = new THREE.Mesh(
-      new THREE.BoxGeometry(4.5, 0.15, 0.5),
-      new THREE.MeshStandardMaterial({ map: woodTexture() })
-    );
-    plank.position.y = 0.075;
-    plank.castShadow = true;
-    plank.receiveShadow = true;
-    group.add(plank);
+    pivot.add(plank);
+    if (obj.nail) {
+      const nailMat = new THREE.MeshStandardMaterial({
+        color: obj.nail.color === "yellow" ? 0xffd23e : 0xe63946, metalness: 0.4, roughness: 0.4,
+      });
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8), nailMat);
+      pin.position.set(0, 0.05, 0);
+      pivot.add(pin);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 10), nailMat);
+      head.position.set(0, 0.19, 0);
+      pivot.add(head);
+    }
+    group.add(pivot);
+    group.userData.pivot = pivot;
   } else if (obj.item === "caixa") {
     // a caixa pode estar empilhada: o grupo fica na altura do apoio
     // (obj.bottom) e a caixa (1,0 de altura) fica centrada em 0,5.
@@ -1049,6 +1064,21 @@ function buildShamanObjectMesh(obj) {
     basket.position.y = 2.2;
     basket.castShadow = true;
     group.add(basket);
+    // Cordinha (v17): pendurada embaixo da cesta (do fundo dela, 2,07,
+    // até 0,72 — 1,35 m de corda), para o coelho se prender e voar junto
+    // com o balão. A bolinha na ponta é a "alça" onde o coelho segura.
+    const string = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.02, 1.35, 6),
+      new THREE.MeshStandardMaterial({ color: 0x5b3a1e })
+    );
+    string.position.y = 1.4;
+    group.add(string);
+    const grip = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffd23e })
+    );
+    grip.position.y = 0.72;
+    group.add(grip);
   } else if (obj.item === "trampolim") {
     const base = new THREE.Mesh(
       new THREE.BoxGeometry(1.2, 0.25, 1.2),
@@ -1063,20 +1093,34 @@ function buildShamanObjectMesh(obj) {
     );
     pad.position.y = 0.3;
     group.add(pad);
-  }
-  // prego (v10): ao confirmar a tábua, o prego vai NO MEIO dela, ou NA
-  // JUNTA quando ela encosta em outra tábua — o servidor manda a posição
-  // (obj.nail = {dx, dz}) e o prego aparece cravado ali, segurando a
-  // tábua no lugar (a tábua pregada fica fixa até sumir no tempo normal).
-  if (obj.nail && (obj.item === "tabua" || obj.item === "tabua-fina")) {
-    const h = obj.item === "tabua-fina" ? 0.15 : 0.2;
-    const nailMat = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, metalness: 0.7, roughness: 0.4 });
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 8), nailMat);
-    pin.position.set(obj.nail.dx || 0, h + 0.1, obj.nail.dz || 0);
-    group.add(pin);
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 10), nailMat);
-    head.position.set(obj.nail.dx || 0, h + 0.22, obj.nail.dz || 0);
-    group.add(head);
+  } else if (obj.item === "mola") {
+    // Mola (v17): espiral vermelha bem visível, com base e topo
+    // prateados. O grupo fica na altura escolhida (obj.bottom): a mola
+    // tem 0,6 de altura. Não é sólida: só o encostar lança o coelho.
+    const coilMat = new THREE.MeshStandardMaterial({ color: 0xe63946, metalness: 0.5, roughness: 0.4 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xc0c0c0, metalness: 0.7, roughness: 0.3 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.08, 16), steelMat);
+    base.position.y = 0.04;
+    base.castShadow = true;
+    group.add(base);
+    const topDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 16), steelMat);
+    topDisc.position.y = 0.56;
+    topDisc.castShadow = true;
+    group.add(topDisc);
+    for (let i = 0; i < 5; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.045, 8, 20), coilMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.12 + i * 0.1;
+      ring.castShadow = true;
+      group.add(ring);
+    }
+    // "Alvo" invisível (v17): os anéis são finos e o clique do mouse
+    // passava no meio deles sem acertar nada — sem isso, segurar ~0,8 s
+    // para remover a mola não funcionava. Cilindro transparente (não
+    // aparece, mas o raycast acerta) do tamanho da mola.
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.6, 12), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    hit.position.y = 0.3;
+    group.add(hit);
   }
   // o grupo fica na altura do apoio (obj.bottom): peça empilhada desenha
   // em cima da peça de baixo; no chão, bottom é 0 (como antes).
@@ -1092,10 +1136,15 @@ function buildShamanObjectMesh(obj) {
 // (v15): o fantasma também tem SOMBRA — um plano escuro no chão, do
 // tamanho da tábua, que gira junto com ela. É a sombra que a dona pediu
 // para mirar: dá para ver onde a tábua vai cair antes de confirmar.
-function buildGhostPlankMesh(item) {
+// opts (v17): nailMode ("red"/"yellow"/"none"), nailDx/nailDz (posição
+// do prego, v10) e lift (altura no ar, 0 = no apoio) — com lift, a sombra
+// fica ONDE A TÁBUA VAI POUSAR (no chão/apoio de baixo) e uma guia fina
+// liga o fantasma à sombra.
+function buildGhostPlankMesh(item, opts) {
   const group = new THREE.Group();
   const isThin = item === "tabua-fina";
   const w = isThin ? 4.5 : 3, h = isThin ? 0.15 : 0.2, d = isThin ? 0.5 : 0.8;
+  const lift = opts && opts.lift ? opts.lift : 0;
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffd23e, transparent: true, opacity: 0.45, depthWrite: false,
   });
@@ -1104,13 +1153,67 @@ function buildGhostPlankMesh(item) {
   group.add(plank);
   // sombra do fantasma: plano escuro bem embaixo da tábua (na superfície
   // onde ela vai apoiar — o grupo fica na altura do apoio). Gira junto
-  // com o fantasma, para mirar a tábua girada também.
+  // com o fantasma, para mirar a tábua girada também. (v17) Com a tábua
+  // no ar, a sombra desce até onde ela vai POUSAR.
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.01;
+  shadow.position.y = -lift + 0.01;
+  shadow.userData.isGhostShadow = true;
+  group.add(shadow);
+  // guia (v17): linha fina do fantasma até o chão, para mirar a altura.
+  if (lift > 0.01) {
+    const guide = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.02, lift, 6),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false })
+    );
+    guide.position.y = -lift / 2;
+    group.add(guide);
+  }
+  // prego do fantasma (v17): pontinho na cor do tipo — vermelho fixa,
+  // amarelo balança; sem prego, não há pontinho (a tábua vai cair).
+  if (opts && (opts.nailMode === "red" || opts.nailMode === "yellow")) {
+    const dot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 10, 8),
+      new THREE.MeshBasicMaterial({ color: opts.nailMode === "yellow" ? 0xffd23e : 0xe63946, transparent: true, opacity: 0.85, depthWrite: false })
+    );
+    dot.position.set(opts.nailDx || 0, h + 0.12, opts.nailDz || 0);
+    group.add(dot);
+  }
+  return group;
+}
+
+// Mola fantasma (v17): a mesma mola, TRANSPARENTE, na altura escolhida,
+// com guia até o chão e sombra embaixo (para mirar onde ela vai ficar).
+function buildGhostSpringMesh(ghostY) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffd23e, transparent: true, opacity: 0.45, depthWrite: false });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.08, 16), mat);
+  base.position.y = 0.04;
+  group.add(base);
+  const topDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 16), mat);
+  topDisc.position.y = 0.56;
+  group.add(topDisc);
+  for (let i = 0; i < 5; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.045, 8, 20), mat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.12 + i * 0.1;
+    group.add(ring);
+  }
+  const guide = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.02, ghostY, 6),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false })
+  );
+  guide.position.y = -ghostY / 2;
+  group.add(guide);
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = -ghostY + 0.01;
   shadow.userData.isGhostShadow = true;
   group.add(shadow);
   return group;

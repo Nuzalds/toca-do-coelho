@@ -3,9 +3,14 @@
 // Controles: WASD/setas = andar, ESPAÇO = pular (ou VOAR, com asas: segure
 // ESPAÇO para subir). Colado numa parede, SEGURE ESPAÇO para escalar
 // (v15; no gelo não escala; v16: perto da parede ele gruda nela para
-// escalar). Xamã: teclas 1-5 escolhem o item, clique no chão coloca;
+// escalar). No celular (v17): JOYSTICK para andar em qualquer direção,
+// inclusive na diagonal — o D-pad de 4 direções saiu — e PULAR do lado
+// dele. Xamã: teclas 1-5 escolhem o item, clique no chão coloca;
 // SEGURAR sobre um item colocado tira ele (v16); R/Q giram a tábua
-// fantasma (v15). Os itens ficam até o fim do mapa (v16).
+// fantasma (v15). Os itens ficam até o fim do mapa (v16). Balão com
+// cordinha (v17): o coelho se prende na cordinha e voa junto, ou pula
+// em cima do balão e viaja com ele. No lounge (v17): botão "Sair" volta
+// para a tela inicial.
 // Tábua (normal ou fina): o fantasma transparente segue o mouse/dedo e
 // soltar confirma (v10).
 
@@ -24,8 +29,14 @@ const Game = {
   carrots: new Map(), // id -> {mesh, data}
   remotes: new Map(), // nickname -> {group, animated, x, y, z, tx, ty, tz, emote, isShaman}
   shamanObjects: new Map(), // id -> {mesh, data}
-  ghost: null, // tábua fantasma (v10): {item, x, z, angle, mesh} ou null (v15: angle gira 360°)
+  ghost: null, // tábua/mola fantasma (v10/v17): {item, x, z, angle, mesh} ou null (v15: angle gira 360°)
+  ghostLift: 0, // altura no ar do fantasma (v17, tábua e mola): 0–6 m acima do apoio
+  nailMode: "red", // tipo de prego da tábua (v17): "red" fixa, "yellow" balança, "none" cai
   removeHold: null, // segurar para remover (v16): {id, mesh, startX, startY, fired, hintTimer, fireTimer} ou null
+  stick: { x: 0, z: 0, active: false }, // joystick virtual (v17, celular): direção do arrasto (-1..1) + força
+  balloonRide: null, // voando no balão (v17): {mode: "hang"|"top", id} ou null
+  springBoost: null, // impulso da mola (v17): {at} — 0,9 s sem cortar o voo
+  springLastById: {}, // última vez que cada mola lançou (cooldown de 2,5 s por mola)
   isShaman: false,
   selectedShamanItem: "tabua",
   shamanMenuOpen: false, // o menu do xamã começa recolhido (não tapa o jogo)
@@ -71,6 +82,12 @@ const HOP_SPEED = 3.5;
 const AIR_STEER = 1.5;
 const TRAMPOLINE_HOP_SPEED = 2.5;
 const WINGS_MAX_Y = 2.5;
+// Mola (v17): o lançamento usa a física pura (shared/physics.js —
+// springLaunchVelocityFrom). Cooldown por mola: depois de lançar, a
+// mesma mola só lança de novo 2,5 s depois (P.SPRING_COOLDOWN_MS, senão
+// o coelho quicava sem parar em cima dela). O impulso dura 0,9 s
+// (P.SPRING_BOOST_MS: o coelho não pode cortar o voo pulando, escalando
+// ou voando nesse tempo — senão perdia a altura).
 // Altura do corpo do coelho para a colisão lateral (orelhas não contam):
 // se o vão da coisa sólida bate nesse corpo, o coelho não passa.
 const RABBIT_HEIGHT = 0.9;
@@ -126,9 +143,13 @@ function initThree() {
 }
 
 // Em tela estreita (celular em pé) a câmera afasta para caber mais mapa.
+// Em paisagem no celular (v17) a câmera afasta para o mapa INTEIRO caber
+// na altura da tela (ver camDistanceFactor em shared/physics.js).
 function updateCamDistance() {
   const aspect = window.innerWidth / window.innerHeight;
-  Game.camDistFactor = aspect >= 1 ? 1 : 1 + (1 - aspect) * 1.15;
+  Game.camDistFactor = window.TOCA_PHYSICS
+    ? window.TOCA_PHYSICS.camDistanceFactor(aspect, isTouchDevice())
+    : (aspect >= 1 ? 1 : 1 + (1 - aspect) * 1.15);
 }
 
 // A câmera persegue o coelho com suavidade (sem solavanco).
@@ -271,6 +292,7 @@ function enterLounge(data) {
     loadMap(data.map);
     Game.pos = { x: data.map.spawn.x, y: 0, z: data.map.spawn.z, vy: 0, grounded: true, hopActive: false, hopX: 0, hopZ: 1, hopSpeed: 0, svx: 0, svz: 0 };
     Game.camTarget = { x: Game.pos.x, y: 0, z: Game.pos.z };
+    detachBalloonRide(); // no lounge ninguém voa no balão
     dropCarriedCarrot();
     Game.hasCarrot = false;
     Game.takenCarrots = new Set();
@@ -461,21 +483,31 @@ function syncObjects(objects) {
     if (!existing) {
       const mesh = buildShamanObjectMesh(o);
       Game.scene.add(mesh);
-      Game.shamanObjects.set(o.id, { mesh, data: o });
-    } else if (existing.data.bottom !== o.bottom || existing.data.top !== o.top) {
+      // (v17, tábua com física): a tábua sem prego CAI e gira (simulada
+      // quadro a quadro, ver plankSimState) e a de prego amarelo BALANÇA
+      // em volta do prego — a malha é atualizada no loop (ver animate),
+      // não aqui. O estado da simulação fica guardado na entrada.
+      Game.shamanObjects.set(o.id, { mesh, data: o, sim: plankSimState(o, Date.now()) });
+    } else if (existing.data.bottom !== o.bottom || existing.data.top !== o.top || nailKey(existing.data.nail) !== nailKey(o.nail) || existing.data.restBottom !== o.restBottom || existing.data.placedAt !== o.placedAt) {
       if (o.item === "balao" || o.ridesBalloon) {
         // Balão subindo / tábua no balão (v10): a posição é atualizada
         // quadro a quadro no loop (ver animate) — só guarda o dado novo,
         // sem redesenhar a malha (senão ela tremia 1x por segundo, a cada
         // atualização do servidor).
         existing.data = o;
+      } else if ((o.item === "tabua" || o.item === "tabua-fina") && !o.nail) {
+        // Tábua sem prego que mudou de lugar (v17): a queda recomeçou
+        // (o apoio de baixo sumiu) — só guarda o dado novo e reinicia a
+        // simulação da queda (a malha é atualizada no loop).
+        existing.data = o;
+        existing.sim = plankSimState(o, Date.now());
       } else {
         // A peça DESCEU (a peça de baixo expirou e o apoio sumiu): redesenha
         // no lugar novo, em vez de deixar a malha antiga flutuando no ar.
         Game.scene.remove(existing.mesh);
         const mesh = buildShamanObjectMesh(o);
         Game.scene.add(mesh);
-        Game.shamanObjects.set(o.id, { mesh, data: o });
+        Game.shamanObjects.set(o.id, { mesh, data: o, sim: plankSimState(o, Date.now()) });
       }
     }
   }
@@ -484,8 +516,97 @@ function syncObjects(objects) {
   }
 }
 
+// Chave do prego para comparar (v17): o servidor manda um objeto novo
+// a cada sincronização — comparar por referência redesenharia a tábua a
+// cada segundo. Compara o conteúdo (cor + posição).
+function nailKey(n) {
+  if (!n) return "";
+  return (n.color || "") + ":" + (n.dx || 0) + ":" + (n.dz || 0);
+}
+
+// Descritor do balanço da tábua de prego amarelo (v17): o ponto do prego
+// no mundo, a direção da tábua, o topo no prego, a amplitude e a
+// velocidade — o mesmo que o platformTopAt usa (ver shared/physics.js).
+// A amplitude vem da folga abaixo do prego até o apoio (sem folga, quase
+// não balança — gangorra no chão; com folga, balança até 0,6 rad). É
+// determinístico do estado do jogo: todo mundo vê o mesmo balanço.
+function swingDesc(o) {
+  const P = window.TOCA_PHYSICS;
+  const d = o.data;
+  if (!d.nail || d.nail.color !== "yellow" || d.ridesBalloon) return null;
+  const isThin = d.item === "tabua-fina";
+  const len = isThin ? 4.5 : 3;
+  const h = isThin ? 0.15 : 0.2;
+  const a = d.angle || 0;
+  const c = Math.cos(a), s = Math.sin(a);
+  // o prego, em coordenadas do mundo: o centro da tábua + o deslocamento
+  // local (dx, dz) girado pelo ângulo da tábua (mesma conta do
+  // pushOutOfBox em shared/physics.js).
+  const pivotX = d.x + (d.nail.dx || 0) * c + (d.nail.dz || 0) * s;
+  const pivotZ = d.z - (d.nail.dx || 0) * s + (d.nail.dz || 0) * c;
+  // a ponta mais longe do prego (o raio do balanço)
+  const radius = Math.max(Math.abs(len / 2 - (d.nail.dx || 0)), Math.abs(-len / 2 - (d.nail.dx || 0)));
+  // a folga abaixo do prego: a altura do prego (bottom + h/2) menos o
+  // apoio embaixo dele (sem contar a própria tábua).
+  const support = supportBelowPoint(pivotX, pivotZ, d.id, Date.now());
+  const clearance = (d.bottom || 0) + h / 2 - support;
+  return {
+    pivotX, pivotZ, axisX: c, axisZ: -s,
+    top0: (d.bottom || 0) + h,
+    h, amp: P.plankSwingAmp(clearance, radius), rate: P.PLANK_SWING_RATE,
+    placedAt: d.placedAt || Date.now(),
+  };
+}
+
+// O apoio embaixo do ponto (x, z) (v17): o topo mais alto entre as
+// plataformas do mapa e as peças do xamã — sem contar a peça exceptId
+// (a própria tábua que está balançando). A tábua caindo não conta (está
+// se mexendo). Usado para a amplitude do balanço do prego amarelo.
+function supportBelowPoint(x, z, exceptId, nowMs) {
+  const P = window.TOCA_PHYSICS;
+  let best = 0;
+  for (const p of Game.map.platforms || []) {
+    if (Math.abs(x - p.x) <= p.w / 2 + 0.2 && Math.abs(z - p.z) <= p.d / 2 + 0.2) {
+      if (p.top > best) best = p.top;
+    }
+  }
+  for (const o of Game.shamanObjects.values()) {
+    if (o.data.id === exceptId) continue;
+    let top = o.data.top;
+    if (o.data.item === "balao") top = P.balloonTopAt(o.data.placedAt || nowMs, nowMs);
+    else if (o.sim && o.sim.kind === "fall") continue; // caindo: não é apoio
+    else if (o.sim && o.sim.kind === "swing") top = (o.data.bottom || 0) + (o.data.item === "tabua-fina" ? 0.15 : 0.2);
+    else if (o.data.ridesBalloon) {
+      const bal = Game.shamanObjects.get(o.data.ridesBalloon);
+      if (bal) top = P.balloonTopAt(bal.data.placedAt || nowMs, nowMs) + (o.data.item === "tabua-fina" ? 0.15 : 0.2);
+    }
+    const size = o.data.item === "tabua" ? { w: 3, d: 0.8 } : o.data.item === "tabua-fina" ? { w: 4.5, d: 0.5 } : o.data.item === "caixa" ? { w: 1, d: 1 } : o.data.item === "balao" ? { w: 0.9, d: 0.9 } : { w: 1.2, d: 1.2 };
+    if (P.pointInBox(x, z, { x: o.data.x, z: o.data.z, w: size.w, d: size.d, angle: o.data.angle || 0 })) {
+      if (top > best) best = top;
+    }
+  }
+  return best;
+}
+
+// Estado da simulação da tábua (v17): para a tábua sem prego, o ponto de
+// onde ela cai (bottom) e o ângulo de giro; para a de prego amarelo, o
+// ângulo do balanço (calculado no loop). A tábua de prego vermelho e as
+// outras peças não se mexem (sim null).
+function plankSimState(o, nowMs) {
+  if (o.item !== "tabua" && o.item !== "tabua-fina") return null;
+  if (o.nail && o.nail.color === "yellow") return { kind: "swing" };
+  if (o.nail) return null;
+  return { kind: "fall", bottom: o.bottom || 0, restBottom: o.restBottom !== undefined ? o.restBottom : 0, angle: o.angle || 0, placedAt: o.placedAt || nowMs };
+}
+
 // Coisas SÓLIDAS para a colisão lateral (v6): plataformas do mapa, peças
 // do xamã e trampolim. O balão flutua e não bloqueia o lado.
+// (v17) A tábua sem prego CAINDO e a de prego amarelo BALANÇANDO usam a
+// posição do MOMENTO (a simulação, ver plankSimState) — não o topo
+// guardado. A tábua caindo ainda não pousou: o vão dela é o vão da
+// posição atual da queda (bottom da queda + altura). A tábua amarela
+// balança em volta do prego: o vão dela é o vão do retângulo girado
+// (aproximado pelo vão da tábua na posição do prego + a altura do balanço).
 function solidBoxes() {
   const list = [];
   for (const p of Game.map.platforms || []) {
@@ -503,6 +624,23 @@ function solidBoxes() {
         bottom = P.balloonTopAt(bal.data.placedAt || Date.now(), Date.now()) + Math.sin(Date.now() / 500) * 0.2;
         top = bottom + (o.data.item === "tabua-fina" ? 0.15 : 0.2);
       }
+    } else if ((o.data.item === "tabua" || o.data.item === "tabua-fina") && o.sim) {
+      // (v17) Tábua caindo ou balançando: o vão é o da simulação agora.
+      const now = Date.now();
+      if (o.sim.kind === "fall") {
+        bottom = P.plankFallY(o.sim.bottom, o.sim.restBottom, (now - o.sim.placedAt) / 1000);
+        top = bottom + (o.data.item === "tabua-fina" ? 0.15 : 0.2);
+      } else if (o.sim.kind === "swing") {
+        const h = o.data.item === "tabua-fina" ? 0.15 : 0.2;
+        const sw = swingDesc(o);
+        // o balanço abaixa as pontas da tábua: o vão é o do ponto do prego
+        // (a tábua gira em volta dele) — o fundo é o ponto mais baixo da
+        // ponta, o topo é o topo do prego + a altura da tábua.
+        const halfLen = (o.data.item === "tabua-fina" ? 4.5 : 3) / 2;
+        const theta = sw ? P.plankSwingAngle(Math.max(0, (now - (sw.placedAt || now)) / 1000), sw.amp, sw.rate) : 0;
+        bottom = (o.data.bottom || 0) - Math.abs(Math.sin(theta)) * halfLen;
+        top = (o.data.bottom || 0) + h;
+      }
     }
     if (o.data.item === "tabua") list.push({ x: o.data.x, z: o.data.z, w: 3, d: 0.8, bottom, top, angle: o.data.angle || 0 });
     else if (o.data.item === "tabua-fina") list.push({ x: o.data.x, z: o.data.z, w: 4.5, d: 0.5, bottom, top, angle: o.data.angle || 0 });
@@ -518,6 +656,10 @@ function allPlatforms() {
   const list = (Game.map.platforms || []).map((p) => ({ x: p.x, z: p.z, w: p.w, d: p.d, top: p.top }));
   const P = window.TOCA_PHYSICS;
   for (const o of Game.shamanObjects.values()) {
+    // (v17) A mola NÃO é plataforma: o coelho não pousa nela — ao
+    // encostar, ela LANÇA (ver o teste da mola). Se ela entrasse aqui,
+    // o coelho pousava em cima dela e nunca voava.
+    if (o.data.item === "mola") continue;
     // Balão SOBE (v10): o topo é calculado da idade dele (placedAt), mais
     // o balanço de sempre (±0,2). Tábua no balão (ridesBalloon) sobe junto
     // com ele — o topo dela é o topo do balão agora (também com balanço).
@@ -529,9 +671,27 @@ function allPlatforms() {
       // O topo da tábua é o topo do balão agora + a altura da tábua.
       const h = o.data.item === "tabua-fina" ? 0.15 : 0.2;
       if (bal) top = P.balloonTopAt(bal.data.placedAt || Date.now(), Date.now()) + Math.sin(Date.now() / 500) * 0.2 + h;
+    } else if ((o.data.item === "tabua" || o.data.item === "tabua-fina") && o.sim) {
+      // (v17) Tábua caindo ou balançando: o topo é o da simulação agora.
+      // Caindo: o topo da queda agora (não dá para pousar numa tábua que
+      // ainda está caindo — ela está se mexendo; quando pousar, o topo é
+      // o descanso + altura). Balançando: o topo DEPENDE de onde o coelho
+      // está na tábua (o landingTop calcula por ponto, ver platformTopAt)
+      // — aqui vai o topo do ponto do prego (o mais alto).
+      const now = Date.now();
+      if (o.sim.kind === "fall") {
+        top = P.plankFallY(o.sim.bottom, o.sim.restBottom, (now - o.sim.placedAt) / 1000) + (o.data.item === "tabua-fina" ? 0.15 : 0.2);
+      } else if (o.sim.kind === "swing") {
+        top = (o.data.bottom || 0) + (o.data.item === "tabua-fina" ? 0.15 : 0.2);
+      }
     }
     const size = o.data.item === "tabua" ? { w: 3, d: 0.8 } : o.data.item === "tabua-fina" ? { w: 4.5, d: 0.5 } : o.data.item === "caixa" ? { w: 1, d: 1 } : o.data.item === "balao" ? { w: 0.9, d: 0.9 } : { w: 1.2, d: 1.2 };
-    list.push({ x: o.data.x, z: o.data.z, w: size.w, d: size.d, top, kind: o.data.item, angle: o.data.angle || 0 });
+    // (v17) O landingTop calcula o topo por ponto para a tábua (ver
+    // platformTopAt): a entrada precisa de bottom, nail, restBottom e
+    // placedAt — e do swing (prego amarelo) para o balanço.
+    const entry = { x: o.data.x, z: o.data.z, w: size.w, d: size.d, top, kind: o.data.item, angle: o.data.angle || 0, id: o.data.id, bottom: o.data.bottom || 0, nail: o.data.nail || null, restBottom: o.data.restBottom !== undefined ? o.data.restBottom : 0, placedAt: o.data.placedAt || 0 };
+    if (o.sim && o.sim.kind === "swing") entry.swing = swingDesc(o);
+    list.push(entry);
   }
   return list;
 }
@@ -550,17 +710,34 @@ function supportTopAtClient(x, z) {
   return best;
 }
 
-// Direção do movimento agora (WASD/setas ou D-pad do celular):
-// {x, z} normalizada, ou null se o coelho está parado.
-function moveInputDir() {
+// Direção do movimento agora: WASD/setas no computador ou JOYSTICK no
+// celular (v17 — o D-pad de 4 direções saiu: o joystick deixa andar em
+// QUALQUER direção, inclusive na diagonal). Devolve {x, z} normalizada
+// + a força (1 no teclado; no joystick, o quanto o botão está puxado),
+// ou null se o coelho está parado. O joystick manda quando está ativo
+// (segurando o botão); senão, valem as teclas.
+function moveInput() {
   let dx = 0, dz = 0;
   if (Game.keys["w"] || Game.keys["arrowup"]) dz -= 1;
   if (Game.keys["s"] || Game.keys["arrowdown"]) dz += 1;
   if (Game.keys["a"] || Game.keys["arrowleft"]) dx -= 1;
   if (Game.keys["d"] || Game.keys["arrowright"]) dx += 1;
+  if (Game.stick && Game.stick.active) {
+    const s = window.TOCA_PHYSICS
+      ? window.TOCA_PHYSICS.stickDirection(Game.stick.x, Game.stick.z)
+      : null;
+    if (s) return { x: s.x, z: s.z, mag: s.mag };
+    if (Game.stick.active) return null; // joystick segurado na zona morta: parado
+  }
   const len = Math.hypot(dx, dz);
   if (len === 0) return null;
-  return { x: dx / len, z: dz / len };
+  return { x: dx / len, z: dz / len, mag: 1 };
+}
+
+function moveInputDir() {
+  const input = moveInput();
+  if (!input) return null;
+  return { x: input.x, z: input.z };
 }
 
 // PULAR (v9): ANDANDO, o coelho salta PARA FRENTE, na direção em que está
@@ -571,8 +748,35 @@ function moveInputDir() {
 // mais aqui: o pulo de parede de apertar várias vezes (v9) não funcionou
 // para a dona — agora é SEGURAR o PULAR colado na parede, no loop
 // (ver animate): enquanto segurar, o coelho sobe sem parar.
+// (v17, balão com cordinha): pendurado na cordinha, o PULAR SOLTA o
+// coelho (ele cai de onde está, com um pulinho). Perto da cordinha de um
+// balão (embaixo da cesta), o PULAR PRENDE o coelho nela — ele voa junto
+// com o balão subindo. Quem já está perto do topo do balão pula normal e
+// pousa EM CIMA dele, viajando com ele também.
 function doJump() {
+  // Soltar da cordinha: pendurado, o PULAR solta (com um pulinho).
+  if (Game.balloonRide && Game.balloonRide.mode === "hang") {
+    Game.balloonRide = null;
+    Game.pos.vy = 4;
+    Game.pos.grounded = false;
+    if (typeof TocaSounds !== "undefined") TocaSounds.playJump();
+    return;
+  }
   if (hasWings()) return;
+  // Em cima do balão, o PULAR pula DE VERDADE (sai voando da cesta): a
+  // carona acaba antes do pulo, senão o balão segurava o coelho no alto.
+  if (Game.balloonRide && Game.balloonRide.mode === "top") {
+    detachBalloonRide();
+  }
+  // Prender na cordinha: embaixo da cesta de um balão, o PULAR prende.
+  const bal = nearestBalloonForHang();
+  if (bal) {
+    Game.balloonRide = { mode: "hang", id: bal.id };
+    Game.pos.vy = 0;
+    Game.pos.hopActive = false;
+    toast("🎈 Você se prendeu na cordinha do balão! Aperte PULAR para soltar.");
+    return;
+  }
   const dir = moveInputDir();
   if (!Game.pos.grounded) return;
   if (dir) {
@@ -584,6 +788,28 @@ function doJump() {
   Game.pos.vy = JUMP_V;
   Game.pos.grounded = false;
   if (typeof TocaSounds !== "undefined") TocaSounds.playJump(); // som de pulo (v11)
+}
+
+// O balão cuja cordinha o coelho pode pegar agora (v17): o mais perto
+// que esteja embaixo da cesta dele — ou null quando nenhum serve.
+function nearestBalloonForHang() {
+  const P = window.TOCA_PHYSICS;
+  if (!P) return null;
+  const now = Date.now();
+  let best = null, bestD = Infinity;
+  for (const o of Game.shamanObjects.values()) {
+    if (o.data.item !== "balao") continue;
+    const top = P.balloonTopAt(o.data.placedAt || now, now) + Math.sin(now / 500) * 0.2;
+    if (!P.nearBalloonString(Game.pos.x, Game.pos.z, Game.pos.y, o.data, top)) continue;
+    const d = Math.hypot(Game.pos.x - o.data.x, Game.pos.z - o.data.z);
+    if (d < bestD) { bestD = d; best = { id: o.data.id, top }; }
+  }
+  return best;
+}
+
+// Solta da carona no balão (o coelho cai de onde está).
+function detachBalloonRide() {
+  Game.balloonRide = null;
 }
 
 function bindKeys() {
@@ -613,6 +839,13 @@ function bindKeys() {
     if ((k === "r" || k === "q") && Game.ghost) {
       rotateGhost(k === "r" ? GHOST_ROTATE_STEP : -GHOST_ROTATE_STEP);
     }
+    // Tipo de prego (v17): N troca vermelho → amarelo → sem prego →
+    // vermelho... Só vale com tábua escolhida (o prego é da tábua).
+    if (k === "n" && Game.isShaman && isPlankItem(Game.selectedShamanItem)) {
+      cycleNailMode();
+    }
+    // Altura do fantasma (v17): a rodinha do mouse levanta/abaixa o
+    // fantasma (ver o listener de "wheel" no canvas) — não é tecla.
     if (Game.isShaman) {
       const items = window.TOCA_ITEMS ? window.TOCA_ITEMS.SHAMAN_ITEMS : [];
       const it = items.find((i) => i.key === k);
@@ -626,13 +859,21 @@ function bindKeys() {
     if (k === " ") Game.keys._spaceHeld = false;
   });
   const canvas = document.getElementById("game");
+  // Altura do fantasma (v17): a rodinha do mouse levanta/abaixa o
+  // fantasma 0,5 m de cada vez (tábua ou mola no ar). Só vale com o
+  // fantasma na tela (xamã com tábua/mola escolhida e mirando).
+  canvas.addEventListener("wheel", (e) => {
+    if (!Game.ghost) return;
+    e.preventDefault();
+    changeGhostLift(e.deltaY < 0 ? 0.5 : -0.5);
+  }, { passive: false });
   // Xamã (v10): tábua fantasma — o fantasma segue o mouse; soltar o
   // botão confirma (a tábua fica da cor, com o prego). Item que não é
   // tábua continua colocando no clique de sempre.
   canvas.addEventListener("mousemove", (e) => {
     // Segurar para remover (v16): arrastar para longe cancela o segurar.
     if (Game.removeHold && Math.hypot(e.clientX - Game.removeHold.startX, e.clientY - Game.removeHold.startY) > REMOVE_MOVE_PX) cancelRemoveHold();
-    if (Game.isShaman && Game.joined && isPlankItem(Game.selectedShamanItem)) {
+    if (Game.isShaman && Game.joined && isGhostItem(Game.selectedShamanItem)) {
       const p = groundPoint(e.clientX, e.clientY);
       if (p) showGhost(p.x, p.z);
     } else {
@@ -645,7 +886,7 @@ function bindKeys() {
       // ser um segurar (remove) ou um clique rápido (coloca, como sempre).
       const hit = objectAt(e.clientX, e.clientY);
       if (hit) startRemoveHold(hit, e.clientX, e.clientY);
-      if (isPlankItem(Game.selectedShamanItem)) {
+      if (isGhostItem(Game.selectedShamanItem)) {
         const p = groundPoint(e.clientX, e.clientY);
         if (p) showGhost(p.x, p.z);
       }
@@ -660,7 +901,7 @@ function bindKeys() {
     cancelRemoveHold();
     if (fired) return;
     if (!Game.isShaman || !Game.joined || !Game.selectedShamanItem) return;
-    if (isPlankItem(Game.selectedShamanItem)) {
+    if (isGhostItem(Game.selectedShamanItem)) {
       const p = groundPoint(e.clientX, e.clientY);
       if (p) showGhost(p.x, p.z);
       confirmGhost();
@@ -682,14 +923,14 @@ function bindKeys() {
         // nascia junto com o que vai sair; o colocar fica para o
         // touchend (só quando não for um segurar).
         startRemoveHold(hit, t.clientX, t.clientY);
-        if (isPlankItem(Game.selectedShamanItem)) {
+        if (isGhostItem(Game.selectedShamanItem)) {
           const p = groundPoint(t.clientX, t.clientY);
           if (p) showGhost(p.x, p.z);
         }
         return;
       }
     }
-    if (Game.isShaman && Game.joined && isPlankItem(Game.selectedShamanItem)) {
+    if (Game.isShaman && Game.joined && isGhostItem(Game.selectedShamanItem)) {
       const p = groundPoint(t.clientX, t.clientY);
       if (p) showGhost(p.x, p.z);
     } else {
@@ -713,7 +954,7 @@ function bindKeys() {
     const fired = Game.removeHold && Game.removeHold.fired;
     cancelRemoveHold();
     if (fired) return; // removeu segurando: não coloca nada
-    if (hadHold && t && Game.isShaman && Game.joined && Game.selectedShamanItem && !isPlankItem(Game.selectedShamanItem)) {
+    if (hadHold && t && Game.isShaman && Game.joined && Game.selectedShamanItem && !isGhostItem(Game.selectedShamanItem)) {
       // Toque rápido sobre um item (v16): o colocar ficou esperando o
       // segurar — coloca agora, no ponto onde o dedo soltou.
       placeShamanAt(t.clientX, t.clientY);
@@ -728,18 +969,56 @@ function isTouchDevice() {
   return ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
 }
 
-// Controles de toque: setas na tela andam, PULAR pula (ou voa com asas,
-// enquanto segurado). Segurar o botão é igual a segurar a tecla: dá para
-// andar e pular ao mesmo tempo com dois dedos.
+// Controles de toque: JOYSTICK na tela para andar (v17 — o D-pad de 4
+// direções saiu: o joystick deixa andar em qualquer direção, inclusive
+// na diagonal, arrastando o dedo) e PULAR para pular (ou voar com asas,
+// enquanto segurado). Dá para andar com um dedo e pular com o outro ao
+// mesmo tempo: o joystick e o PULAR são toques separados.
 function bindTouch() {
-  document.querySelectorAll("#touchControls [data-key]").forEach((btn) => {
-    const k = btn.dataset.key;
-    const on = (e) => { e.preventDefault(); Game.keys[k] = true; btn.classList.add("active"); };
-    const off = (e) => { e.preventDefault(); Game.keys[k] = false; btn.classList.remove("active"); };
-    btn.addEventListener("touchstart", on, { passive: false });
-    btn.addEventListener("touchend", off, { passive: false });
-    btn.addEventListener("touchcancel", off, { passive: false });
-  });
+  const joy = document.getElementById("joystick");
+  const knob = document.getElementById("stickKnob");
+  const JOY_RADIUS = 32; // quanto o botão anda dentro da base (px)
+  // Eventos de ponteiro (pointer events): valem para o dedo E para o
+  // mouse — um só caminho para os dois. O ponteiro fica "preso" no
+  // joystick (setPointerCapture) para o arrasto não escapar se o dedo
+  // sair da base.
+  let joyPointer = null;
+  function joyCenter() {
+    const r = joy.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+  function joyMove(clientX, clientY) {
+    const c = joyCenter();
+    let dx = clientX - c.x, dy = clientY - c.y;
+    const len = Math.hypot(dx, dy);
+    const max = JOY_RADIUS;
+    if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    // Para cima na tela = andar para frente (z negativo, igual à tecla W).
+    Game.stick.x = dx / max;
+    Game.stick.z = dy / max;
+    Game.stick.active = true;
+  }
+  function joyEnd() {
+    joyPointer = null;
+    knob.style.transform = "translate(0px, 0px)";
+    Game.stick.x = 0; Game.stick.z = 0; Game.stick.active = false;
+  }
+  if (joy) {
+    joy.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      joyPointer = e.pointerId;
+      try { joy.setPointerCapture(e.pointerId); } catch { /* sem captura */ }
+      joyMove(e.clientX, e.clientY);
+    });
+    joy.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== joyPointer) return;
+      e.preventDefault();
+      joyMove(e.clientX, e.clientY);
+    });
+    joy.addEventListener("pointerup", (e) => { if (e.pointerId === joyPointer) { e.preventDefault(); joyEnd(); } });
+    joy.addEventListener("pointercancel", (e) => { if (e.pointerId === joyPointer) joyEnd(); });
+  }
   const jump = document.getElementById("touchJump");
   const jumpOn = (e) => {
     e.preventDefault();
@@ -769,6 +1048,31 @@ function bindTouch() {
     rotate.addEventListener("touchstart", rotateOn, { passive: false });
     rotate.addEventListener("click", (e) => { e.preventDefault(); });
   }
+  // Altura do fantasma (v17, celular): os botões ▲▼ só aparecem com o
+  // fantasma na tela (ver updateLiftButtons) — cada toque levanta/abaixa
+  // a tábua ou a mola 0,5 m.
+  const liftUp = document.getElementById("touchLiftUp");
+  if (liftUp) {
+    const upOn = (e) => {
+      e.preventDefault();
+      changeGhostLift(0.5);
+      liftUp.classList.add("active");
+      setTimeout(() => liftUp.classList.remove("active"), 150);
+    };
+    liftUp.addEventListener("touchstart", upOn, { passive: false });
+    liftUp.addEventListener("click", (e) => { e.preventDefault(); });
+  }
+  const liftDown = document.getElementById("touchLiftDown");
+  if (liftDown) {
+    const downOn = (e) => {
+      e.preventDefault();
+      changeGhostLift(-0.5);
+      liftDown.classList.add("active");
+      setTimeout(() => liftDown.classList.remove("active"), 150);
+    };
+    liftDown.addEventListener("touchstart", downOn, { passive: false });
+    liftDown.addEventListener("click", (e) => { e.preventDefault(); });
+  }
 }
 
 function hasWings() {
@@ -777,6 +1081,12 @@ function hasWings() {
 
 function isPlankItem(id) {
   return id === "tabua" || id === "tabua-fina";
+}
+
+// Item que usa o fantasma (v10/v17): tábua (normal ou fina) e mola — o
+// xamã mira com o fantasma e confirma ao soltar o mouse/dedo.
+function isGhostItem(id) {
+  return isPlankItem(id) || id === "mola";
 }
 
 // Ponto do chão (y=0) sob o mouse/dedo, ou null se o raio não cruzar o plano.
@@ -792,28 +1102,55 @@ function groundPoint(clientX, clientY) {
   return point ? { x: Math.round(point.x * 10) / 10, z: Math.round(point.z * 10) / 10 } : null;
 }
 
-// Tábua fantasma (v10): quando o xamã escolhe uma
-// tábua, ela aparece TRANSPARENTE no lugar onde ele está mirando e vai
+// Tábua/mola fantasma (v10/v17): quando o xamã escolhe uma tábua ou a
+// mola, ela aparece TRANSPARENTE no lugar onde ele está mirando e vai
 // testando onde colocar (o fantasma acompanha o mouse/dedo sem colocar
-// de verdade). Ao confirmar (soltar o mouse/dedo), a tábua fica DA COR
-// (sólida, de verdade) — e o prego vai no meio dela, ou na junta se
-// estiver encostada em outra tábua (o servidor decide o prego).
+// de verdade). Ao confirmar (soltar o mouse/dedo), fica DA COR (sólida,
+// de verdade) — e o prego vai no meio dela, ou na junta se estiver
+// encostada em outra tábua (o servidor decide o prego).
 // (v15, girar): o xamã gira o fantasma 360° antes de confirmar — tecla
 // R (ou Q, para o outro lado) no computador, botão ↻ no celular. O
 // fantasma gira junto com a SOMBRA dele no chão (ver world.js), para
 // mirar a tábua girada. O ângulo vai junto no "place" e a tábua fica
 // girada de verdade no jogo (sólida e andável, girada).
+// (v17, altura no ar): a rodinha do mouse (ou ▲▼ no celular) levanta o
+// fantasma até 6 m acima do apoio — a tábua solta no ar CAI (sem prego),
+// balança (prego amarelo) ou fica fixa (prego vermelho); a mola fica
+// parada no ar na altura escolhida. A sombra fica onde a peça vai POUSAR.
+// (v17, prego): o pontinho do prego aparece no fantasma na cor do tipo
+// — vermelho fixa, amarelo balança; sem prego, não há pontinho (a tábua
+// vai cair). A tecla N (ou o botão 🔴/🟡 no menu) troca o tipo.
 function showGhost(x, z) {
-  if (!Game.isShaman || !Game.joined || !isPlankItem(Game.selectedShamanItem)) { hideGhost(); return; }
-  if (!Game.ghost || Game.ghost.item !== Game.selectedShamanItem) {
+  if (!Game.isShaman || !Game.joined) { hideGhost(); return; }
+  const item = Game.selectedShamanItem;
+  if (!item || (item !== "tabua" && item !== "tabua-fina" && item !== "mola")) { hideGhost(); return; }
+  const P = window.TOCA_PHYSICS;
+  const isSpring = item === "mola";
+  const support = supportTopAtClient(x, z);
+  // altura do fantasma: o apoio + o lift (0–6 m). A mola usa o clamp da
+  // física (0–6 m absolutos); a tábua, apoio + lift (o servidor prende
+  // em apoio + 6 m).
+  const lift = Game.ghostLift || 0;
+  const y = isSpring ? P.clampSpringY(support + lift) : support + lift;
+  // o fantasma é recriado quando muda o item, a altura ou o tipo de prego
+  // (o pontinho do prego muda de cor; a guia e a sombra mudam de altura).
+  const nailKey2 = isPlankItem(item) ? Game.nailMode : "";
+  const key = item + "|" + Math.round(y * 10) / 10 + "|" + nailKey2;
+  if (!Game.ghost || Game.ghost.key !== key) {
     if (Game.ghost) Game.scene.remove(Game.ghost.mesh);
-    Game.ghost = { item: Game.selectedShamanItem, x, z, angle: 0, mesh: buildGhostPlankMesh(Game.selectedShamanItem) };
-    Game.scene.add(Game.ghost.mesh);
+    const angle = Game.ghost ? Game.ghost.angle : 0;
+    const nail = isSpring ? null : ghostNailFor(item, x, z, angle);
+    const mesh = isSpring
+      ? buildGhostSpringMesh(y)
+      : buildGhostPlankMesh(item, { nailMode: Game.nailMode, nailDx: nail.dx, nailDz: nail.dz, lift });
+    Game.ghost = { item, key, x, z, angle, mesh };
+    Game.scene.add(mesh);
   }
   Game.ghost.x = x; Game.ghost.z = z;
-  Game.ghost.mesh.position.set(x, supportTopAtClient(x, z), z);
+  Game.ghost.mesh.position.set(x, y, z);
   Game.ghost.mesh.rotation.y = Game.ghost.angle;
   updateRotateButton();
+  updateLiftButtons();
 }
 
 function hideGhost() {
@@ -821,6 +1158,59 @@ function hideGhost() {
   Game.scene.remove(Game.ghost.mesh);
   Game.ghost = null;
   updateRotateButton();
+  updateLiftButtons();
+}
+
+// O prego do fantasma (v17): o mesmo cálculo do servidor (nailFor, ver
+// server/shaman.js) — no meio da tábua, ou na junta quando encosta
+// noutra tábua. Devolve {dx, dz} em coordenadas locais da tábua nova.
+// É só a prévia: o prego de verdade é o servidor que decide.
+function ghostNailFor(item, x, z, angle) {
+  const P = window.TOCA_PHYSICS;
+  const dim = item === "tabua-fina" ? { w: 4.5, d: 0.5 } : { w: 3, d: 0.8 };
+  for (const o of Game.shamanObjects.values()) {
+    if (!isPlankItem(o.data.item)) continue;
+    const od = o.data.item === "tabua-fina" ? { w: 4.5, d: 0.5 } : { w: 3, d: 0.8 };
+    if (!P.rotatedRectsOverlap(
+      { x, z, w: dim.w, d: dim.d, angle: angle || 0 },
+      { x: o.data.x, z: o.data.z, w: od.w, d: od.d, angle: o.data.angle || 0 }, 0.15)) continue;
+    const j = P.closestPointOnCenterline(x, z, angle || 0, dim.w, o.data.x, o.data.z);
+    const local = P.toLocalFrame(j.x - x, j.z - z, 0, 0, angle || 0);
+    return { dx: local.x, dz: local.z };
+  }
+  return { dx: 0, dz: 0 };
+}
+
+// Altura do fantasma (v17): levanta/abaixa o fantasma 0,5 m de cada vez
+// (0–6 m acima do apoio). No computador é a rodinha do mouse; no celular
+// são os botões ▲▼ que aparecem com o fantasma (ver updateLiftButtons).
+function changeGhostLift(delta) {
+  if (!Game.ghost) return;
+  Game.ghostLift = Math.max(0, Math.min(6, (Game.ghostLift || 0) + delta));
+  showGhost(Game.ghost.x, Game.ghost.z);
+}
+
+// Botões ▲▼ do celular (v17): só aparecem com o fantasma na tela (tábua
+// ou mola) — cada toque levanta/abaixa 0,5 m.
+function updateLiftButtons() {
+  const up = document.getElementById("touchLiftUp");
+  const down = document.getElementById("touchLiftDown");
+  const show = !!Game.ghost;
+  if (up) up.style.display = show ? "block" : "none";
+  if (down) down.style.display = show ? "block" : "none";
+}
+
+// Troca o tipo de prego da tábua (v17): vermelho (fixa) → amarelo
+// (balança) → sem prego (cai) → vermelho... A tecla N no computador ou
+// o botão 🔴/🟡 no menu do xamã. O fantasma mostra o pontinho na cor.
+function cycleNailMode() {
+  const order = ["red", "yellow", "none"];
+  const i = order.indexOf(Game.nailMode);
+  Game.nailMode = order[(i + 1) % order.length];
+  updateShamanMenu();
+  if (Game.ghost) showGhost(Game.ghost.x, Game.ghost.z);
+  const label = Game.nailMode === "red" ? "🔴 Prego vermelho (fixa a tábua)" : Game.nailMode === "yellow" ? "🟡 Prego amarelo (balança)" : "⬜ Sem prego (a tábua cai)";
+  toast(label);
 }
 
 // Gira o fantasma (v15): soma o passo ao ângulo (0..2π) e gira a malha
@@ -835,22 +1225,34 @@ function rotateGhost(delta) {
 // Botão ↻ do celular (v15): só aparece com o fantasma na tela.
 function updateRotateButton() {
   const btn = document.getElementById("touchRotate");
-  if (btn) btn.style.display = Game.ghost ? "block" : "none";
+  if (btn) btn.style.display = Game.ghost && isPlankItem(Game.ghost.item) ? "block" : "none";
 }
 
 function confirmGhost() {
   if (!Game.ghost) return;
-  TocaSocket.send({ type: "place", item: Game.ghost.item, x: Game.ghost.x, z: Game.ghost.z, angle: Game.ghost.angle || 0 });
+  const item = Game.ghost.item;
+  const msg = { type: "place", item, x: Game.ghost.x, z: Game.ghost.z, angle: Game.ghost.angle || 0 };
+  // (v17) A altura do fantasma vai junto: a tábua (apoio + lift) e a mola
+  // (altura absoluta). O tipo de prego também vai (tábua).
+  if (isPlankItem(item)) {
+    msg.y = Game.ghost.mesh.position.y;
+    msg.nailMode = Game.nailMode;
+  } else if (item === "mola") {
+    msg.y = Game.ghost.mesh.position.y;
+  }
+  TocaSocket.send(msg);
+  Game.ghostLift = 0; // a altura no ar zera para a próxima colocação
   hideGhost();
 }
 
 // Xamã coloca o item no ponto do chão tocado/clicado. Sem nada marcado
 // (v9: tocar de novo no item desmarca tudo), o toque no chão não coloca
-// item nenhum — o xamã só anda e olha o mapa. Tábua (normal ou fina)
-// usa o fantasma (v10) e não entra aqui — confirmar é no mouseup/touchend.
+// item nenhum — o xamã só anda e olha o mapa. Tábua (normal ou fina) e
+// MOLA usam o fantasma (v10/v17) e não entram aqui — confirmar é no
+// mouseup/touchend.
 function placeShamanAt(clientX, clientY) {
   if (!Game.isShaman || !Game.joined || !Game.selectedShamanItem) return;
-  if (isPlankItem(Game.selectedShamanItem)) return;
+  if (isPlankItem(Game.selectedShamanItem) || Game.selectedShamanItem === "mola") return;
   const p = groundPoint(clientX, clientY);
   if (p) {
     TocaSocket.send({ type: "place", item: Game.selectedShamanItem, x: p.x, z: p.z });
@@ -949,14 +1351,12 @@ function animate() {
   const P = window.TOCA_PHYSICS;
   const map = Game.map;
 
-  // direção (WASD / setas)
-  let dx = 0, dz = 0;
-  if (Game.keys["w"] || Game.keys["arrowup"]) dz -= 1;
-  if (Game.keys["s"] || Game.keys["arrowdown"]) dz += 1;
-  if (Game.keys["a"] || Game.keys["arrowleft"]) dx -= 1;
-  if (Game.keys["d"] || Game.keys["arrowright"]) dx += 1;
+  // direção (WASD / setas no computador, joystick no celular — v17):
+  // o joystick manda a direção E a força (pouco puxado = devagar).
+  const input = moveInput();
+  let dx = input ? input.x * input.mag : 0;
+  let dz = input ? input.z * input.mag : 0;
   const len = Math.hypot(dx, dz);
-  if (len > 0) { dx /= len; dz /= len; }
 
   const prevX = Game.pos.x, prevZ = Game.pos.z;
   // velocidade lateral (v9): no ar, depois de um pulo ANDANDO, o coelho
@@ -1047,6 +1447,37 @@ function animate() {
   }
   Game.pos.x = nx; Game.pos.z = nz;
 
+  // Tábua caindo empurra o coelho (v17): a tábua sem prego que está
+  // caindo e bate no coelho empurra ele para fora do retângulo dela — sem
+  // atravessar. A saída é a que não cai numa parede nem fora da arena;
+  // se nenhuma servir, o coelho sobe para cima da tábua (não é esmagado
+  // para fora do mapa).
+  for (const o of Game.shamanObjects.values()) {
+    if (!o.sim || o.sim.kind !== "fall") continue;
+    const ageP = Math.max(0, (Date.now() - o.sim.placedAt) / 1000);
+    const tLandP = P.plankFallTime(o.sim.bottom, o.sim.restBottom);
+    if (ageP >= tLandP) continue; // já pousou: não empurra
+    const yP = P.plankFallY(o.sim.bottom, o.sim.restBottom, ageP);
+    const angP = P.plankFallAngle(o.sim.angle, ageP, tLandP);
+    // o coelho está no vão vertical da tábua?
+    if (Game.pos.y > yP + 0.2 || Game.pos.y + RABBIT_HEIGHT < yP) continue;
+    const dimsP = o.data.item === "tabua-fina" ? { w: 4.5, d: 0.5 } : { w: 3, d: 0.8 };
+    const exits = P.pushOutOfBox(Game.pos.x, Game.pos.z, 0.35, { x: o.data.x, z: o.data.z, w: dimsP.w, d: dimsP.d, angle: angP });
+    if (!exits.length) continue;
+    let chosen = null;
+    for (const e of exits) {
+      const cx = Math.max(-9.5, Math.min(9.5, e.x));
+      const cz = Math.max(-9.5, Math.min(9.5, e.z));
+      if (!P.hitsWall(map, cx, cz, 0.35)) { chosen = { x: cx, z: cz }; break; }
+    }
+    if (chosen) {
+      Game.pos.x = chosen.x; Game.pos.z = chosen.z;
+    } else {
+      Game.pos.y = yP + 0.2;
+      Game.pos.vy = 0;
+    }
+  }
+
   // vertical: asas voam, escalada sobe segurando o PULAR, senão gravidade + pulo
   const platforms = allPlatforms();
   const prevY = Game.pos.y;
@@ -1071,14 +1502,18 @@ function animate() {
   // subida do pulo já fria, o coelho gruda na face e escala. Um toque
   // rápido não gruda (o botão já soltou quando a subida esfria) — o pulo
   // normal continua igual. No gelo não gruda.
+  // Impulso da mola (v17): nos 0,9 s depois do lançamento, o coelho não
+  // pode cortar o voo pulando, escalando ou voando com asas — senão
+  // perdia a altura. Asas, escalada e balão esperam o impulso acabar.
+  const springBoosting = Game.springBoost && Date.now() - Game.springBoost.at < P.SPRING_BOOST_MS;
   let climbSnap = null;
   if (Game.keys[" "] && !Game.pos.grounded && Game.pos.vy <= P.WALL_CLIMB_SPEED &&
       Game.pos.y < P.WALL_CLIMB_MAX_Y && !map.slippery) {
     climbSnap = P.snapToWall(map, Game.pos.x, Game.pos.z, 0.35, 0.5);
   }
-  const climbing = Game.pos.vy <= P.WALL_CLIMB_SPEED && P.canClimb(Game.keys[" "], Game.pos.grounded, Game.pos.y, map.slippery,
+  const climbing = !springBoosting && Game.pos.vy <= P.WALL_CLIMB_SPEED && P.canClimb(Game.keys[" "], Game.pos.grounded, Game.pos.y, map.slippery,
     wallBlocked || P.touchingWall(map, Game.pos.x, Game.pos.z, 0.35) || !!climbSnap);
-  if (hasWings() && Game.keys[" "]) {
+  if (hasWings() && Game.keys[" "] && !springBoosting) {
     // Voar: segure ESPAÇO para subir (até 2,5 de altura). Se já estiver
     // acima disso (ex.: no platô do mapa 3), o voo só segura a altura.
     // Voando, o impulso do pulo acaba: o voo é que manda no coelho.
@@ -1106,6 +1541,42 @@ function animate() {
     Game.pos.vy = Game.pos.y >= P.WALL_CLIMB_MAX_Y - 0.001 ? 0 : P.WALL_CLIMB_SPEED;
     Game.pos.grounded = false;
     Game.pos.hopActive = false;
+  } else if (Game.balloonRide && !springBoosting) {
+    Game.flying = false;
+    // Voando no balão (v17): o coelho viaja com o balão subindo.
+    // Pendurado na cordinha: os pés seguem o topo do balão - 2,3 m.
+    // Em cima do balão: os pés seguem o topo (a cesta). O balão sumiu
+    // (o xamã tirou), o coelho andou para fora dele ou o mapa trocou:
+    // a carona acaba e o coelho cai (a gravidade volta no próximo quadro).
+    const bal = Game.shamanObjects.get(Game.balloonRide.id);
+    const bnow = Date.now();
+    const top = bal ? P.balloonTopAt(bal.data.placedAt || bnow, bnow) + Math.sin(bnow / 500) * 0.2 : null;
+    if (bal && top !== null) {
+      if (Game.balloonRide.mode === "hang") {
+        const d = Math.hypot(Game.pos.x - bal.data.x, Game.pos.z - bal.data.z);
+        if (d > 1.3) {
+          detachBalloonRide(); // andou para longe: soltou da cordinha
+        } else {
+          // Os pés seguem o topo do balão - 2,3 m — mas nunca abaixo do
+          // chão: o balão recém-colocado está em 2,2 m, então nos
+          // primeiros instantes o coelho segura a cordinha com os pés
+          // no chão e só depois levanta voo com ele.
+          Game.pos.y = Math.max(0, P.balloonHangY(top));
+          Game.pos.vy = 0;
+          Game.pos.grounded = false;
+          Game.pos.hopActive = false;
+        }
+      } else if (P.onBalloonTop(Game.pos.x, Game.pos.z, bal.data)) {
+        Game.pos.y = top;
+        Game.pos.vy = 0;
+        Game.pos.grounded = true;
+        Game.pos.hopActive = false;
+      } else {
+        detachBalloonRide(); // andou para fora da cesta: cai
+      }
+    } else {
+      detachBalloonRide(); // o balão sumiu: a carona acaba
+    }
   } else {
     Game.flying = false;
     Game.pos.vy -= map.gravity * dt;
@@ -1114,6 +1585,15 @@ function animate() {
     if (top !== null) {
       const kind = platforms.find((p) => p.top === top && P.pointInBox(Game.pos.x, Game.pos.z, p));
       Game.pos.y = top;
+      if (kind && kind.kind === "balao") {
+        // Pousou EM CIMA do balão (v17): viaja com ele subindo. Só
+        // avisa quando a carona começa (senão o aviso repetia a cada
+        // quadro, porque o pouso é conferido quadro a quadro).
+        if (!Game.balloonRide || Game.balloonRide.id !== kind.id || Game.balloonRide.mode !== "top") {
+          Game.balloonRide = { mode: "top", id: kind.id };
+          toast("🎈 Você está voando no balão!");
+        }
+      }
       if (kind && kind.kind === "trampolim") {
         // Trampolim: o impulso é para cima (vy 11) e o coelho continua
         // indo para frente, mas mais devagar — o resto virou altura.
@@ -1135,6 +1615,42 @@ function animate() {
     }
   }
 
+  // Mola (v17): encostou na mola, voa bem alto! O lançamento é para cima
+  // (vy 16,5 — ~6,2 m de altura, bem mais alto que o trampolim, que dá
+  // 2,75 m) e o coelho cai de volta normalmente. Não atravessa parede nem
+  // teto: o lançamento para no teto da arena (6 m — ver
+  // springLaunchVelocity). Depois de lançar, a mesma mola só lança de
+  // novo 2,5 s depois (senão o coelho quicava sem parar em cima dela).
+  // O impulso dura 0,9 s (ver springBoosting acima): nesse tempo o coelho
+  // não pode cortar o voo pulando, escalando ou voando com asas.
+  // (v17) E a mola NÃO relança o mesmo coelho enquanto ele ainda está no
+  // ar do lançamento dela: o voo (subir e cair de volta até a mola) dura
+  // ~1,3 s de jogo — numa máquina lenta, isso passa de 2,5 s de relógio
+  // e o cooldown expirava no meio do voo, relançando sem parar (o coelho
+  // nunca pousava). Só relança depois que ele pousar (grounded).
+  if (Game.pos.grounded) Game.springLaunchedFrom = null;
+  const springNow = Date.now();
+  if (!Game.springBoost || springNow - Game.springBoost.at >= P.SPRING_BOOST_MS) {
+    for (const o of Game.shamanObjects.values()) {
+      if (o.data.item !== "mola") continue;
+      if (Game.springLaunchedFrom === o.data.id && !Game.pos.grounded) continue;
+      const last = Game.springLastById[o.data.id];
+      if (last && springNow - last < P.SPRING_COOLDOWN_MS) continue;
+      if (P.springTouch(Game.pos.x, Game.pos.z, Game.pos.y, o.data, 0.35, RABBIT_HEIGHT)) {
+        Game.pos.vy = P.springLaunchVelocityFrom(Game.pos.y);
+        Game.pos.grounded = false;
+        Game.pos.hopActive = false;
+        Game.springBoost = { at: springNow };
+        Game.springLastById[o.data.id] = springNow;
+        Game.springLaunchedFrom = o.data.id;
+        detachBalloonRide(); // a mola tira o coelho do balão
+        if (typeof TocaSounds !== "undefined") TocaSounds.playSpring();
+        toast("🌀 A mola te lançou bem alto!");
+        break;
+      }
+    }
+  }
+
   // lava queima / espinho espeta / buraco derruba — a mesma punição:
   // perde a cenoura e volta ao início (o servidor só recebe "burned").
   const now = Date.now();
@@ -1153,6 +1669,7 @@ function animate() {
       Game.lastBurn = now;
       dropCarriedCarrot();
       Game.hasCarrot = false;
+      detachBalloonRide(); // queimou: solta do balão e volta ao início
       Game.pos.x = map.spawn.x; Game.pos.z = map.spawn.z; Game.pos.y = 0; Game.pos.vy = 0; Game.pos.hopActive = false;
       Game.pos.svx = 0; Game.pos.svz = 0; // volta ao início parado (sem deslize)
       Game.pos.svx = 0; Game.pos.svz = 0; // volta ao início parado (sem deslize)
@@ -1240,6 +1757,19 @@ function animate() {
       if (bal) {
         const top = P.balloonTopAt(bal.data.placedAt || now, now) + Math.sin(now / 500) * 0.2;
         o.mesh.position.y = top;
+      }
+    } else if (o.sim && o.sim.kind === "fall") {
+      // Tábua caindo (v17): a malha desce e gira (rodopia) junto com a
+      // queda — o ângulo para no ângulo em que pousou.
+      const age = Math.max(0, (now - o.sim.placedAt) / 1000);
+      const tLand = P.plankFallTime(o.sim.bottom, o.sim.restBottom);
+      o.mesh.position.y = P.plankFallY(o.sim.bottom, o.sim.restBottom, age);
+      o.mesh.rotation.y = P.plankFallAngle(o.sim.angle, age, tLand);
+    } else if (o.sim && o.sim.kind === "swing") {
+      // Tábua de prego amarelo (v17): o pivô gira em volta do prego.
+      const sw = swingDesc(o);
+      if (sw && o.mesh.userData.pivot) {
+        o.mesh.userData.pivot.rotation.z = P.plankSwingAngle(Math.max(0, (now - (sw.placedAt || now)) / 1000), sw.amp, sw.rate);
       }
     }
   }
@@ -1335,6 +1865,12 @@ function handleServerMessage(data) {
     // Fica ANTES do "só depois de entrar": o ranking também abre na
     // tela inicial (antes de entrar no jogo) e no lounge.
     showRanking(data.ranking || []);
+    return;
+  }
+  // Saí do lounge (v17): o servidor me tirou da sala — volta para a
+  // tela inicial (recarrega a página, como entrar de novo).
+  if (data.type === "left") {
+    location.reload();
     return;
   }
   // ---------- recuperação de senha (v13, sem e-mail) ----------
@@ -1436,6 +1972,7 @@ function handleServerMessage(data) {
     Game.takenCarrots = new Set(); // novo mapa: as cenouras voltam para todo mundo
     Game.pickedThisMap = 0;
     Game.enteredHole = false;
+    detachBalloonRide(); // mapa novo: nenhuma carona continua
     dropCarriedCarrot();
     // A partida (re)começou: o lounge e o telão somem, o chat esvazia.
     document.getElementById("lounge").style.display = "none";
@@ -1683,6 +2220,7 @@ function showScoreboard(title, board, footer) {
 // clique no botão, para as teclas 1–4 e para o toque no celular.
 function selectShamanItem(id) {
   Game.selectedShamanItem = Game.selectedShamanItem === id ? null : id;
+  Game.ghostLift = 0; // trocou de item (ou desmarcou): a altura no ar zera
   hideGhost(); // trocou de item (ou desmarcou): o fantasma some
   updateShamanMenu();
 }
@@ -1704,9 +2242,15 @@ function updateShamanMenu() {
   const items = window.TOCA_ITEMS ? window.TOCA_ITEMS.SHAMAN_ITEMS : [];
   let html = `<div class="shamanHead"><span>🧙 Você é o XAMÃ!</span><button id="shamanToggle">${Game.shamanMenuOpen ? "▾ Recolher" : "▸ Abrir"}</button></div>`;
   if (Game.shamanMenuOpen) {
+    // (v17) O tipo de prego da tábua: vermelho fixa, amarelo balança,
+    // sem prego cai. O botão mostra o tipo atual (tecla N troca também).
+    const nailLabel = Game.nailMode === "red" ? "🔴 Prego: vermelho (fixa)" : Game.nailMode === "yellow" ? "🟡 Prego: amarelo (balança)" : "⬜ Prego: nenhum (cai)";
+    const nailBtn = isPlankItem(Game.selectedShamanItem)
+      ? `<button id="nailModeBtn">${nailLabel}</button>`
+      : "";
     html += `<div class="shamanBody">` + items.map((it) =>
       `<button data-item="${it.id}" class="${Game.selectedShamanItem === it.id ? "sel" : ""}">[${it.key}] ${it.name}</button>`
-    ).join(" ") + `<p class="shamanHint">Clique no chão para colocar o item e ajudar os coelhos a chegarem às cenouras e à toca! Toque no item de novo para desmarcar — sem nada marcado, o toque no chão não coloca nada. Tábua: o fantasma transparente segue o mouse/dedo, com a sombra dele no chão — <b>R</b> gira a tábua (Q gira para o outro lado; no celular, o botão ↻) — solte para confirmar (o prego vai no meio, ou na junta com outra tábua).</p></div>`;
+    ).join(" ") + nailBtn + `<p class="shamanHint">Clique no chão para colocar o item e ajudar os coelhos a chegarem às cenouras e à toca! Toque no item de novo para desmarcar — sem nada marcado, o toque no chão não coloca nada. Tábua: o fantasma transparente segue o mouse/dedo, com a sombra dele no chão — <b>R</b> gira a tábua (Q gira para o outro lado; no celular, o botão ↻) — solte para confirmar (o prego vai no meio, ou na junta com outra tábua). <b>Prego:</b> 🔴 vermelho fixa a tábua no lugar, 🟡 amarelo prende num ponto só e ela balança (ponte que balança, gangorra), sem prego ela CAI com a gravidade e gira — troque com a tecla <b>N</b> ou no botão do prego. <b>Altura no ar:</b> a rodinha do mouse (ou ▲▼ no celular) levanta a tábua e a mola até 6 m acima do apoio. <b>Mola:</b> fica no ar na altura escolhida — quem encostar nela voa bem alto!</p></div>`;
   }
   menu.innerHTML = html;
   document.getElementById("shamanToggle").onclick = () => {
@@ -1716,6 +2260,8 @@ function updateShamanMenu() {
   menu.querySelectorAll("button[data-item]").forEach((b) => {
     b.onclick = () => selectShamanItem(b.dataset.item);
   });
+  const nailBtn = document.getElementById("nailModeBtn");
+  if (nailBtn) nailBtn.onclick = () => cycleNailMode();
 }
 
 // ---------- emotes, chat e telão (v7) ----------
@@ -1743,6 +2289,19 @@ function applyEmoteVisual(group, emote) {
     group.rotation.x = Math.sin(now / 200) * 0.12; // balança cantando
     group.scale.setScalar(base * 1.03);
   }
+}
+
+// Barra de emotes (v17): quando abre, ela desce para o rodapé e os
+// controles de toque somem — antes ela ficava no meio da tela e cobria
+// o painel do lounge e o menu do xamã na parte de baixo do celular.
+// Escolheu um emote: manda e a barra fecha sozinha (e os controles
+// voltam). Ver o CSS: body.emotes-open esconde o #touchControls.
+function toggleEmoteBar(open) {
+  const bar = document.getElementById("emoteBar");
+  if (!bar) return;
+  const show = open === undefined ? bar.style.display === "none" : open;
+  bar.style.display = show ? "flex" : "none";
+  document.body.classList.toggle("emotes-open", show);
 }
 
 // Mandar um emote (vale no lounge E no jogo — todo mundo vê).
@@ -1897,12 +2456,15 @@ if (typeof document !== "undefined") {
     TocaSocket.send({ type: "ready" });
   };
   const btnEmotes = document.getElementById("btnEmotes");
-  if (btnEmotes) btnEmotes.onclick = () => {
-    const bar = document.getElementById("emoteBar");
-    if (!bar) return;
-    bar.style.display = bar.style.display === "none" ? "flex" : "none";
-  };
+  if (btnEmotes) btnEmotes.onclick = () => toggleEmoteBar();
   document.querySelectorAll("#emoteBar [data-emote]").forEach((b) => {
-    b.onclick = () => sendEmote(b.dataset.emote, b.dataset.emoji || null);
+    // Escolheu o emote: manda e a barra fecha sozinha (v17).
+    b.onclick = () => { sendEmote(b.dataset.emote, b.dataset.emoji || null); toggleEmoteBar(false); };
   });
+  // Sair do lounge (v17): volta para a tela inicial (o servidor tira
+  // o jogador da sala e os outros continuam normalmente).
+  const btnLeaveLounge = document.getElementById("btnLeaveLounge");
+  if (btnLeaveLounge) btnLeaveLounge.onclick = () => {
+    if (typeof TocaSocket !== "undefined") TocaSocket.send({ type: "leave" });
+  };
 }

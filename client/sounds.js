@@ -46,6 +46,12 @@
     click: [
       { f: 1200, t: 0, d: 0.05 },
     ],
+    // mola (v17): "boing!" subindo rápido (150 → 900 Hz)
+    spring: [
+      { f: 150, t: 0, d: 0.1 },
+      { f: 450, t: 0.08, d: 0.1 },
+      { f: 900, t: 0.16, d: 0.15 },
+    ],
   };
 
   // As notas de um som (cópia, para os testes conferirem sem tocar).
@@ -131,6 +137,7 @@
     playHole: () => playSound("hole"),
     playVictory: () => playSound("victory"),
     playClick: () => playSound("click"),
+    playSpring: () => playSound("spring"),
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = TocaSounds;

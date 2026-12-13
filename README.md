@@ -27,14 +27,20 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 
 | Tecla | Ação |
 |---|---|
-| WASD / setas | Andar |
+| WASD / setas | Andar — **duas teclas juntas andam na diagonal** (ex.: W+A) e o pulo vai na diagonal junto |
+| Joystick (celular) | Arrastar o dedo no joystick anda em qualquer direção, inclusive na diagonal — o D-pad de 4 direções saiu; o botão PULAR fica do lado dele |
 | ESPAÇO (andando) | Pular para frente, na direção em que está indo |
 | ESPAÇO (parado) | Pular para cima, no lugar |
 | ESPAÇO segurado (com asas) | Voar — sobe até 2,5 de altura |
 | ESPAÇO (colado na parede) | Escalar a parede: SEGURAR o PULAR colado na parede sobe sem parar até 2,5 m (perto da parede, o coelho gruda nela para escalar; no gelo não escala) |
-| 1, 2, 3, 4 (xamã) | Escolher tábua, caixa, balão ou trampolim (tocar de novo desmarca) |
+| PULAR embaixo do balão | Se prender na cordinha do balão e voar junto com ele subindo — PULAR de novo (ou andar para longe) solta |
+| PULAR em cima do balão | Pousar na cesta e viajar com o balão subindo — PULAR pula para fora dele |
+| 1, 2, 3, 4, 5, 6 (xamã) | Escolher tábua, caixa, balão, trampolim, tábua fina ou **mola** (tocar de novo desmarca) |
+| N (xamã, com tábua) | Trocar o tipo de prego: 🔴 vermelho (fixa) → 🟡 amarelo (balança) → ⬜ sem prego (a tábua cai) — o botão no menu do xamã faz o mesmo |
+| Rodinha do mouse / ▲▼ (xamã) | Levantar ou abaixar o fantasma da tábua ou da mola no ar (até 6 m acima do apoio) |
 | Clique no chão (xamã) | Colocar o item escolhido (sem nada marcado, não coloca nada) |
 | SEGURAR sobre um item (xamã) | Tirar o item colocado (segurar ~0,8 s; o item fica transparente enquanto segura) |
+| 🚪 Sair do lounge | No lounge, volta para a tela inicial (sai da sala; os outros continuam jogando) |
 
 - **Cenoura = 1 ponto** para quem pegou.
 - **Cenouras fixas, em lugar difícil, e cada jogador pega a sua:** cada mapa tem um número fixo de cenouras — mapa 1 = 1, mapa 2 = 2, mapa 3 = 3, mapa 4 = 4 — cada uma num ponto fixo de difícil acesso (em cima de pedra alta, do outro lado da lava, no fim de um corredor do labirinto, no platô). Nada de cenoura aleatória. Quando um coelho pega uma cenoura, ela só some para ele: os outros ainda podem pegar a MESMA cenoura, cada um ganha o seu ponto. Para entrar na toca é preciso ter pego pelo menos 1 cenoura naquele mapa.
@@ -44,7 +50,19 @@ Só precisa do Node 18+. Não precisa de banco de dados: entra como convidado, s
 
 ## Os 7 mapas
 
-A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
+A câmera SEGUE o coelho (o mapa anda junto com ele) — no celular, a câmera afasta um pouco para caber mais mapa na tela, e com o celular virado na horizontal (paisagem) ela afasta mais para o mapa INTEIRO caber na tela. A toca fica numa posição diferente em cada mapa e é uma entrada EM PÉ (monte de terra com porta em arco e uma cenourinha no topo), virada para onde os coelhos nascem. Cada mapa tem textura própria no chão, cerca de madeira ao redor e decoração do tema (flores, árvores, nuvens, pedras).
+
+## Novidades da v17 — joystick no celular, pulo na diagonal, balão com cordinha, sair do lounge, mola e tábuas com física de verdade
+
+- **Mola (novo item do xamã, tecla 6):** o xamã coloca uma **mola** — uma espiral vermelha bem visível, diferente do trampolim — **no ar, na altura que ele quiser** (a rodinha do mouse ou os botões ▲▼ levantam o fantasma até 6 m acima do apoio; no chão também vale). Ela fica parada no ar até o fim do mapa, como os outros itens. **Quem encostar nela voa bem alto** — até ~6 m, bem mais alto que o trampolim (2,75 m) — e cai de volta normalmente, sem atravessar parede nem teto. O lançamento não relança o coelho sem parar: depois de voar, a mesma mola só lança de novo quando ele pousar. A mola conta no limite de 10 itens por mapa e sai segurando ~0,8 s sobre ela, como os outros itens. Som de \"boing\" sintetizado (sem arquivo, obedece o mudo).
+
+- **Joystick virtual no celular (no lugar do D-pad):** o D-pad de 4 direções saiu — agora tem um **joystick**: é só arrastar o dedo nele para andar em **qualquer direção, inclusive na diagonal**. O botão do joystick acompanha o dedo e volta sozinho ao centro quando solta; pouco puxado = devagar, puxado até o fim = velocidade cheia. O botão **PULAR** continua separado, do lado do joystick — dá para andar com um dedo e pular com o outro ao mesmo tempo.
+- **Pulo na diagonal:** com o joystick na diagonal + PULAR, o coelho pula na diagonal (a mesma distância do pulo para frente, 2,55 m). No computador, **duas teclas de direção juntas + ESPAÇO** pulam na diagonal também (ex.: W+A pula para o noroeste). O pulo para frente e o pulo para cima (v9) continuam iguais, e a escalada segurando o PULAR (v15/v16) não mudou.
+- **Balão com cordinha:** o balão do xamã agora tem uma **cordinha visível** pendurada embaixo da cesta, com uma bolinha na ponta. **Aperte PULAR embaixo da cesta** para se prender na cordinha e **voar junto com o balão subindo** (até 6 m, como sempre) — o jogo avisa "Você se prendeu na cordinha do balão! Aperte PULAR para soltar". **PULAR de novo solta** (o coelho cai de onde está), e andar para longe da cordinha também solta. **Pular EM CIMA do balão** também leva o coelho junto para cima (ele viaja na cesta, e o PULAR pula para fora). Só o xamã coloca balões, como sempre; o balão continua subindo até 6 m e ficando até o fim do mapa.
+- **Sair do lounge:** no lounge tem o botão **"🚪 Sair do lounge"** — clica e volta para a tela inicial (sai da sala); **os outros continuam jogando normalmente**. O botão só aparece no lounge, nunca no meio do jogo — e no meio do jogo o servidor recusa o "sair".
+- **Celular virado (paisagem): o mapa inteiro cabe na tela:** com o celular na horizontal, a câmera afasta mais (fator 1,45) para os 4 cantos do mapa ficarem dentro da tela — o norte não fica atrás do HUD e o sul não fica atrás dos controles. O menu do xamã e o lounge rolam por dentro (nada passa da tela) e o joystick e o PULAR ficam juntos à esquerda, como no retrato.
+- **Barra de emotes não cobre mais nada:** a barra de emotes agora desce para o **rodapé** quando abre (numa só fileira que rola para o lado) e os controles de toque somem enquanto ela está aberta — antes ela ficava no meio da tela e cobria o painel do lounge e o menu do xamã na parte de baixo do celular. Escolheu um emote, a barra fecha sozinha e os controles voltam. O aviso de início de mapa também desceu de 60 para 70 px no celular, para não cobrir 8 px do HUD.
+- **Tábuas com física de verdade (como no Transformice — só a mecânica, sem nome, arte ou código dele):** a tábua **sem prego** colocada no ar agora **CAI com a gravidade, gira no ar e para no chão** (antes ela ficava flutuando parada) — e pode empurrar o coelho para o lado sem atravessar ele. **Prego vermelho 🔴** (o de sempre): prende a tábua no lugar — ela não se mexe nem gira; o prego vai no meio, ou na junta quando encosta em outra tábua. **Prego amarelo 🟡** (novo): prende a tábua num ponto só — ela **gira em volta desse ponto, como um pêndulo** (dá para fazer ponte que balança e gangorra; a amplitude depende da folga abaixo do prego — sem folga, quase não balança). O xamã escolhe o tipo de prego na hora de colocar: tecla **N** no computador ou o botão 🔴/🟡/⬜ no menu do xamã; a cor aparece no fantasma antes de confirmar. Vale para a tábua normal e para a tábua fina. Pregar tábua na outra continua funcionando (o prego vai na junta) e monta estruturas maiores. A tábua sem prego não pode ser solta em cima de uma parede (o servidor recusa — ela atravessaria a parede ao cair); com prego (vermelho ou amarelo) pode. A tábua caindo não sai da arena nem esmaga o coelho para fora do mapa. O trampolim em cima da tábua, a caixa e o balão continuam como estão. Para colocar a tábua no ar sem prego (e ver ela cair), levante o fantasma com a rodinha do mouse ou os botões ▲▼ — sem levantar, ela vai para o chão.
 
 ## Novidades da v16 — itens ficam até o fim do mapa, segurar para remover e escalada que gruda na parede
 
@@ -200,10 +218,10 @@ Comprar gasta cenouras, mas **não diminui os pontos do ranking**. Os itens comp
 ## Testes
 
 ```bash
-npm test   # testes: regras, mapas, física, peças do xamã, cadastro e integração com o servidor (63 testes, incluindo os 11 da v7: trampolim empilhável, mapa de 2 min, lounge, chat, telão e emotes)
+npm test   # testes: regras, mapas, física, peças do xamã, cadastro e integração com o servidor (187 testes, incluindo os 15 da v17 — joystick, pulo na diagonal, balão com cordinha, sair do lounge e câmera na rotação — e os 17 da mola e das tábuas)
 ```
 
-O teste de navegador de verdade da v7 está em `teste-jogo/play-v7.js` (31 checks: trampolim empilhado impulsiona 1 m mais alto, mapa de 2 min, lounge com vencedor/placar, chat entre 2 jogadores, telão do YouTube, dança/canto/emoticon visíveis para o outro jogador, próxima partida pelo "Pronto!", e o layout do lounge no celular 390×844). O teste da v6 está em `teste-jogo/play-v6.js`; os anteriores, em `teste-jogo/play-v3.js` (27 checks), `play-verify-cadastro.js` (cadastro) e `play2.js` (partida completa).
+O teste de navegador de verdade da v17 está em `teste-jogo/play-v17.js` (48 checks: pulo diagonal no computador e no celular com o joystick, balão levando o coelho pendurado na cordinha e em cima da cesta, sair do lounge com 2 jogadores, mapa inteiro visível em paisagem, barra de emotes sem cobrir o menu do xamã nem o lounge, banner sem cobrir o HUD, e regressão da escalada). O teste da mola está em `teste-jogo/play-v17-mola.js` (18 checks: mola no ar e no chão, lançamento a ~6 m, som \"boing\", remoção por segurar, e regressão do pulo diagonal e do balão) e o das tábuas em `teste-jogo/play-v17-tabuas.js` (24 checks: tábua sem prego caindo e rodopiando, prego vermelho fixando, prego amarelo balançando, tábua na outra, tábua sem prego recusada em cima de parede, e regressão do pulo diagonal). O teste da v16 está em `teste-jogo/play-v16.js` (38 checks); os anteriores, em `teste-jogo/play-v15.js`, `play-v14.js`, `play-v9.js` e os demais `play-v*.js`.
 
 ## Na web (já no ar)
 

@@ -44,6 +44,7 @@ const MAP_DURATION = Math.max(10, parseInt(process.env.TOCA_MAP_DURATION || "", 
 const LOUNGE_SECONDS = Math.max(5, parseInt(process.env.TOCA_LOUNGE_SECONDS || "", 10) || require("./lounge").LOUNGE_SECONDS);
 const logic = require("./logic");
 const { SHAMAN_ITEMS, SHAMAN_LIMITS, CATALOG } = require("../shared/items");
+const P = require("../shared/physics"); // física pura (mola, tábua caindo, prego)
 const shaman = require("./shaman"); // empilhar/apoiar as peças do xamã (v6)
 const lounge = require("./lounge"); // lounge: chat, telão, emotes (v7)
 const { createStore, blankAccount } = require("./db");
@@ -407,6 +408,50 @@ async function sendFriendsList(targetWs, key) {
 }
 
 // ---------- WebSocket ----------
+// (v17) Tira o jogador da sala: guarda a conta dele, avisa os amigos
+// online que ele saiu (⚫), tira o "Pronto!" dele (se os que ficaram já
+// estavam todos prontos, a partida começa antes da contagem), avisa os
+// outros (o jogador sumiu) e, se ele era o xamã, passa o xamã para
+// outro. Se a sala ficou vazia, volta tudo para o começo. Usado quando
+// o jogador SAI DO LOUNGE (botão "🚪 Sair", mensagem "leave") e quando
+// a conexão cai — um só caminho para os dois, para não deixar o coelho
+// dele preso no mapa. Devolve o jogador removido, ou null se ele já
+// não estava na sala.
+function removePlayer(ws) {
+  const p = game.players.get(ws);
+  if (!p) return null;
+  saveAccount(p); // conta: guarda o que o jogador tinha ao sair
+  // Amigos (v14): avisa os amigos online que saí (⚫).
+  if (p.accountKey) notifyFriendsPresence(p.accountKey, p.nickname, false);
+  game.players.delete(ws);
+  game.loungeReady.delete(p.nickname);
+  maybeStartEarly();
+  broadcast({ type: "playerLeft", nickname: p.nickname });
+  if (p.isShaman && game.players.size) {
+    game.shaman = [...game.players.values()][0].nickname;
+    for (const pl of game.players.values()) pl.isShaman = pl.nickname === game.shaman;
+    broadcast({ type: "shamanChanged", shaman: game.shaman });
+  }
+  if (!game.players.size) {
+    game.phase = "lobby";
+    game.shaman = null;
+    game.mapIndex = START_MAP;
+    game.objects = [];
+    game.carrots = [];
+    game.loungeReady = new Set();
+    game.screenVideoId = null;
+    game.screenBy = null;
+    game.lastWinner = null;
+    game.lastFinalBoard = [];
+    if (game.timer) { clearInterval(game.timer); game.timer = null; }
+    if (game.snapshotTimer) { clearInterval(game.snapshotTimer); game.snapshotTimer = null; }
+    // Cancela o início de mapa pendente: sem isso, ele disparava depois
+    // com a sala vazia e travava o jogo (sem xamã, sem temporizador).
+    if (game.startTimer) { clearTimeout(game.startTimer); game.startTimer = null; }
+  }
+  return p;
+}
+
 wss.on("connection", (ws) => {
   // Diz ao navegador se o cadastro existe neste servidor, para ele
   // mostrar (ou esconder) os botões de conta na tela inicial.
@@ -963,8 +1008,8 @@ wss.on("connection", (ws) => {
       }
       const item = SHAMAN_ITEMS.find((i) => i.id === data.item);
       if (!item) return;
-      const x = Math.max(-9.5, Math.min(9.5, Number(data.x) || 0));
-      const z = Math.max(-9.5, Math.min(9.5, Number(data.z) || 0));
+      let x = Math.max(-9.5, Math.min(9.5, Number(data.x) || 0));
+      let z = Math.max(-9.5, Math.min(9.5, Number(data.z) || 0));
       // Ângulo da tábua (v15, girar 360°): o xamã gira o fantasma antes
       // de confirmar; sem ângulo (ou inválido), a tábua fica reta (0),
       // como sempre. Normalizado para 0..2π.
@@ -983,27 +1028,74 @@ wss.on("connection", (ws) => {
       // (não desce quando o apoio de baixo some), até o fim do mapa (v16).
       let bottom = 0;
       let top;
-      let nail = null, fixed = false, ridesBalloon = null;
+      let nail = null, fixed = false, ridesBalloon = null, restBottom = 0;
       if (data.item === "tabua" || data.item === "tabua-fina" || data.item === "caixa" || data.item === "trampolim") {
+        // (v17) Não empilha em cima de tábua CAINDO (sem prego, ainda no
+        // ar): espera ela pousar para colocar em cima dela.
+        const info0 = shaman.supportInfo(game.objects, map().platforms, x, z, null, undefined, now);
+        if (info0.movingSupport) {
+          send(ws, { type: "placeResult", ok: false, reason: "Espera a tábua parar de cair para colocar em cima dela." });
+          return;
+        }
         const placed = shaman.placeOn(game.objects, map().platforms, data.item, x, z, now);
         bottom = placed.bottom;
         top = placed.top;
         ridesBalloon = placed.ridesBalloon;
+        restBottom = placed.bottom;
         if (shaman.isPlankItem(data.item)) {
-          nail = shaman.nailFor(game.objects, data.item, x, z, angle);
-          fixed = !ridesBalloon; // pregada e fora do balão: fixa no lugar
+          // (v17) Altura da tábua: o xamã pode levantar o fantasma
+          // (rodinha do mouse ou ▲▼ no celular) e soltar a tábua NO AR —
+          // ela cai até o apoio (sem prego), balança no prego amarelo ou
+          // fica fixa no prego vermelho. Sem altura (ou inválida), fica
+          // no apoio, como sempre. A tábua cabe inteira na arena (o
+          // centro é preso para ela não sair da arena).
+          const clamped = P.clampPlankCenter(data.item, x, z, angle);
+          x = clamped.x; z = clamped.z;
+          const rawY = Number(data.y);
+          const liftY = Number.isFinite(rawY) ? rawY : placed.bottom;
+          bottom = Math.max(placed.bottom, Math.min(placed.bottom + 6, liftY));
+          top = bottom + shaman.SHAMAN_SOLID[data.item].h;
+          // (v17) Tipo de prego: vermelho FIXA a tábua no lugar (o de
+          // sempre); amarelo prende num ponto só e ela BALANÇA em volta
+          // dele (ponte que balança, gangorra); sem prego ela CAI com a
+          // gravidade, girando, até o apoio. O prego vai no meio dela,
+          // ou na junta quando encosta noutra tábua (regra da v10).
+          const mode = ["none", "red", "yellow"].includes(data.nailMode) ? data.nailMode : "red";
+          // (v17) Tábua sem prego não pode ficar em cima de uma parede
+          // (ela atravessaria a parede ao cair): prega ela (vermelho ou
+          // amarelo) ou coloca em outro lugar.
+          if (mode === "none" && P.plankOverlapsWall(map(), data.item, x, z, angle)) {
+            send(ws, { type: "placeResult", ok: false, reason: "A tábua sem prego não pode ficar em cima de uma parede — prega ela (vermelho ou amarelo) ou coloca em outro lugar." });
+            return;
+          }
+          if (mode === "none") {
+            nail = null;
+            fixed = false;
+          } else {
+            const n = shaman.nailFor(game.objects, data.item, x, z, angle);
+            nail = n ? { dx: n.dx, dz: n.dz, color: mode } : { dx: 0, dz: 0, color: mode };
+            fixed = mode === "red" && !ridesBalloon; // vermelho e fora do balão: fixa no lugar
+          }
         }
+      } else if (data.item === "mola") {
+        // Mola (v17): fica NO AR, na altura que o xamã escolheu (0,6–6 m)
+        // — não precisa de apoio no chão. Quem encostar nela voa bem alto.
+        const y = P.clampSpringY(Number(data.y));
+        bottom = y;
+        top = y + P.SPRING_H;
+        restBottom = y;
       } else {
         // Balão flutua e SOBE (v10, topo 2,2 na hora de colocar, até 6 m):
         // o topo atual é calculado de placedAt (ver balloonTop). (v16) O
         // balão não some mais em 20 s: sobe até 6 m e fica lá até o fim
         // do mapa.
         top = 2.2;
+        restBottom = 0;
       }
       // (v16) Sem prazo: o item fica até o fim do mapa (o servidor limpa
       // os objetos na troca de mapa). expiresAt null = nunca expira.
       player._lastPlace = now;
-      const obj = { id: game.nextObjectId++, item: data.item, x, z, angle, bottom, top, expiresAt: null, placedAt: now, nail, fixed, ridesBalloon };
+      const obj = { id: game.nextObjectId++, item: data.item, x, z, angle, bottom, top, restBottom, expiresAt: null, placedAt: now, nail, fixed, ridesBalloon };
       game.objects.push(obj);
       broadcast({ type: "objectPlaced", object: obj });
       return;
@@ -1070,6 +1162,18 @@ wss.on("connection", (ws) => {
       return;
     }
 
+    if (data.type === "leave") {
+      // SAIR DO LOUNGE (v17): o jogador sai da sala e volta para a tela
+      // inicial — os outros continuam jogando normalmente. Só vale no
+      // lounge: o botão "🚪 Sair" só aparece lá, nunca no meio do jogo.
+      // O servidor tira o jogador da sala (mesma função de quando a
+      // conexão cai) e avisa o navegador para recarregar (tela inicial).
+      if (game.phase !== "lounge") return;
+      const left = removePlayer(ws);
+      if (left) send(ws, { type: "left" });
+      return;
+    }
+
     if (data.type === "ready") {
       // "Pronto!": quando TODOS os jogadores do lounge já clicaram, a
       // próxima partida começa antes da contagem acabar. Clicar de novo
@@ -1089,39 +1193,10 @@ wss.on("connection", (ws) => {
   });
 
   ws.on("close", () => {
-    const p = game.players.get(ws);
-    if (!p) return;
-    saveAccount(p); // conta: guarda o que o jogador tinha ao sair
-    // Amigos (v14): avisa os amigos online que saí (⚫).
-    if (p.accountKey) notifyFriendsPresence(p.accountKey, p.nickname, false);
-    game.players.delete(ws);
-    // Saiu do lounge: tira o "Pronto!" dele — se os que ficaram já
-    // estavam todos prontos, a partida começa antes da contagem.
-    game.loungeReady.delete(p.nickname);
-    maybeStartEarly();
-    broadcast({ type: "playerLeft", nickname: p.nickname });
-    if (p.isShaman && game.players.size) {
-      game.shaman = [...game.players.values()][0].nickname;
-      for (const pl of game.players.values()) pl.isShaman = pl.nickname === game.shaman;
-      broadcast({ type: "shamanChanged", shaman: game.shaman });
-    }
-    if (!game.players.size) {
-      game.phase = "lobby";
-      game.shaman = null;
-      game.mapIndex = START_MAP;
-      game.objects = [];
-      game.carrots = [];
-      game.loungeReady = new Set();
-      game.screenVideoId = null;
-      game.screenBy = null;
-      game.lastWinner = null;
-      game.lastFinalBoard = [];
-      if (game.timer) { clearInterval(game.timer); game.timer = null; }
-      if (game.snapshotTimer) { clearInterval(game.snapshotTimer); game.snapshotTimer = null; }
-      // Cancela o início de mapa pendente: sem isso, ele disparava depois
-      // com a sala vazia e travava o jogo (sem xamã, sem temporizador).
-      if (game.startTimer) { clearTimeout(game.startTimer); game.startTimer = null; }
-    }
+    // Conexão caiu (ou o jogador fechou a aba): tira ele da sala com a
+    // mesma função do "sair do lounge" (v17). Se ele já tinha saído
+    // pelo botão, removePlayer devolve null e não faz nada de novo.
+    removePlayer(ws);
   });
 });
 
@@ -1130,5 +1205,5 @@ server.listen(PORT, () => {
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { server, game, startMap, endMap, resetGame, startLounge, startNewMatch, store };
+  module.exports = { server, game, startMap, endMap, resetGame, startLounge, startNewMatch, store, removePlayer };
 }

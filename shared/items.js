@@ -93,6 +93,9 @@ const SHAMAN_ITEMS = [
   // vãos grandes dos mapas de céu e de noite. Sólida, dá para andar em
   // cima, e fixa com prego como as outras.
   { id: "tabua-fina", name: "Tábua Fina", key: "5", desc: "Ponte comprida e fina para os vãos grandes" },
+  // Mola (v17): o xamã coloca NO AR e quem encosta nela VOA bem alto
+  // (bem mais que o trampolim). Não é sólida: só o encostar lança.
+  { id: "mola", name: "Mola", key: "6", desc: "No ar: encostou, voa bem alto" },
 ];
 
 const SHAMAN_LIMITS = { maxObjectsPerMap: 10, placeCooldownMs: 1000 };

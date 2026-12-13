@@ -166,6 +166,9 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
 #loungeCountdown { font-size: 13px; color: #5b3a1e; }
 #btnReady { width: 100%; padding: 10px; border-radius: 10px; border: none; background: #2d9d5f; color: #fff; font-size: 15px; font-weight: bold; cursor: pointer; }
 #btnReady.ready { background: #e76f51; }
+/* Sair do lounge (v17): volta para a tela inicial — o jogador sai da
+   sala e os outros continuam jogando normalmente. */
+#btnLeaveLounge { width: 100%; padding: 10px; border-radius: 10px; border: none; background: #e76f51; color: #fff; font-size: 15px; font-weight: bold; cursor: pointer; margin-top: 6px; }
 #chatLog { height: 120px; overflow-y: auto; border: 1px solid #ddd; border-radius: 8px; padding: 6px; background: #fffdf5; font-size: 13px; }
 .chatMsg { margin: 2px 0; word-break: break-word; }
 #chatRow, #screenRow { display: flex; gap: 6px; margin-top: 6px; }
@@ -184,15 +187,22 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
 #telaoFrame { width: 640px; max-width: 88vw; height: 360px; max-height: 50vh; }
 #telao .hint { color: #ddd; font-size: 12px; margin: 6px 0 0; }
 
-/* ---------- Barra de emotes (v7) ---------- */
+/* ---------- Barra de emotes (v7) ----------
+   (v17) Ela desce para o RODAPÉ quando abre, numa só fileira que rola
+   para o lado — antes ela ficava no meio da tela e cobria o painel do
+   lounge e o menu do xamã na parte de baixo do celular. Enquanto ela
+   está aberta, os controles de toque somem (body.emotes-open): sem
+   isso, ela cobriria o joystick e o PULAR. Escolheu um emote, a barra
+   fecha sozinha e os controles voltam. */
 #emoteBar {
-  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 60;
-  display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 60;
+  display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start;
   background: rgba(255,255,255,.95); border-radius: 12px; padding: 8px 10px;
-  box-shadow: 0 4px 16px rgba(0,0,0,.3); max-width: 92vw;
+  box-shadow: 0 4px 16px rgba(0,0,0,.3); max-width: 94vw;
 }
-#emoteBar button { padding: 8px 10px; border-radius: 10px; border: 1px solid #ddd; background: #fff; cursor: pointer; font-size: 15px; }
+#emoteBar button { padding: 8px 10px; border-radius: 10px; border: 1px solid #ddd; background: #fff; cursor: pointer; font-size: 15px; flex: 0 0 auto; }
 #emoteBar button:active { background: #ffd23e; }
+body.emotes-open #touchControls { display: none !important; }
 
 /* ---------- Emoticons flutuando em cima das cabeças (v7) ---------- */
 #floaters { position: absolute; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
@@ -218,21 +228,30 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
 }
 #touchControls > * { pointer-events: auto; }
 #game { touch-action: none; }
-#dpad {
-  display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(2, 56px); gap: 6px;
+/* ---------- Joystick virtual (v17, celular): arrastar o dedo move o
+   coelho em qualquer direção, inclusive na diagonal — o D-pad de 4
+   direções saiu. A base fica no canto inferior esquerdo e o botão PULAR
+   do lado dela (ver #touchControls). O botão (stickKnob) anda até 32 px
+   do centro (ver JOY_RADIUS no game.js) e volta sozinho ao soltar. */
+#joystick {
+  position: relative; width: 120px; height: 120px; border-radius: 50%;
+  background: rgba(0,0,0,.35); border: 2px solid rgba(255,255,255,.6);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
-#dpad [data-key="w"] { grid-column: 2; grid-row: 1; }
-#dpad [data-key="a"] { grid-column: 1; grid-row: 2; }
-#dpad [data-key="s"] { grid-column: 2; grid-row: 2; }
-#dpad [data-key="d"] { grid-column: 3; grid-row: 2; }
-.tbtn, #touchJump {
+#stickKnob {
+  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px;
+  margin: -28px 0 0 -28px; border-radius: 50%;
+  background: rgba(45,157,95,.85); border: 2px solid rgba(255,255,255,.75);
+  pointer-events: none;
+}
+#touchJump {
   border-radius: 50%; border: 2px solid rgba(255,255,255,.75);
   background: rgba(0,0,0,.45); color: #fff; cursor: pointer;
   touch-action: none; user-select: none; -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-.tbtn { width: 56px; height: 56px; font-size: 24px; }
-.tbtn.active, #touchJump.active { background: rgba(45,157,95,.85); }
+#touchJump.active { background: rgba(45,157,95,.85); }
 /* Girar a tábua (v15, celular): botão ↻ ao lado do PULAR — só aparece
    com o fantasma da tábua na tela (o jogo mostra/esconde). */
 #touchRotate {
@@ -243,6 +262,19 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
   -webkit-tap-highlight-color: transparent;
 }
 #touchRotate.active { background: rgba(45,157,95,.85); }
+/* Altura do fantasma (v17, celular): botões ▲▼ ao lado do PULAR — só
+   aparecem com o fantasma da tábua ou da mola na tela (o jogo
+   mostra/esconde). Cada toque levanta/abaixa 0,5 m. */
+#touchLiftUp, #touchLiftDown {
+  width: 56px; height: 56px; font-size: 24px; font-weight: bold;
+  border-radius: 50%; border: 2px solid rgba(255,255,255,.75);
+  background: rgba(45,106,79,.75); color: #fff; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#touchLiftUp.active, #touchLiftDown.active { background: rgba(45,157,95,.85); }
+/* Botão do tipo de prego (v17) no menu do xamã. */
+#nailModeBtn { background: #fff3cd; }
 #touchJump {
   width: 96px; height: 96px; font-size: 18px; font-weight: bold;
   background: rgba(45,157,95,.75);
@@ -253,7 +285,7 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
 @media (max-width: 600px) {
   /* HUD quebra em 2 linhas no celular em vez de cortar o botão da loja */
   #hud { flex-wrap: wrap; gap: 6px 10px; font-size: 13px; padding: 6px 10px; }
-  /* TROCA (v6): o PULAR vai para perto do D-pad (esquerda) e fica um
+  /* TROCA (v6): o PULAR vai para perto do joystick (esquerda) e fica um
      pouco menor; o menu do xamã vai para embaixo à direita, onde estava
      o PULAR. No computador nada muda (as regras base continuam). */
   #touchControls { justify-content: flex-start; gap: 18px; }
@@ -262,22 +294,46 @@ button.small { padding: 5px 10px; border-radius: 8px; border: 1px solid #999; ba
   /* Botões do menu um pouco maiores no celular, para acertar com o dedo */
   #shamanMenu .shamanBody button { padding: 8px 10px; }
   /* Aviso de início de mapa e aviso do xamã: no TOPO, abaixo do HUD —
-     embaixo eles tapavam o menu do xamã, o D-pad e o PULAR. O topo é
+     embaixo eles tapavam o menu do xamã, o joystick e o PULAR. O topo é
      área livre (só o cenário do jogo): a dica fica logo abaixo do HUD
-     e o aviso logo abaixo da dica, um nunca cobre o outro. */
-  #banner { top: 60px; bottom: auto; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; font-size: 13px; padding: 8px 12px; }
+     e o aviso logo abaixo da dica, um nunca cobre o outro. (v17: o topo
+     desceu de 60 para 70 px — com 60 o aviso cobria 8 px do HUD, que
+     quebra em 2 linhas no celular.) */
+  #banner { top: 70px; bottom: auto; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; font-size: 13px; padding: 8px 12px; }
   #toast { top: 170px; bottom: auto; max-width: 92vw; text-align: center; }
   /* Lounge (v7): ocupa a largura toda no celular, embaixo do HUD, com
      o chat e o telão cabendo na tela sem tapar o jogo todo. A altura
-     máxima deixa o painel terminando ACIMA da barra de emotes (que fica
-     logo acima dos controles de toque): sem isso, o painel cobria a
+     máxima deixa o painel terminando bem acima da barra de emotes (que
+     desce para o rodapé quando abre, v17): sem isso, o painel cobria a
      barra e os botões de emote não recebiam o toque. O painel rola por
      dentro, então nada some — só precisa rolar para ver o fim. */
   #lounge { top: 110px; left: 4vw; right: 4vw; width: auto; max-height: calc(100vh - 360px); font-size: 14px; }
   #chatLog { height: 90px; }
   #telaoFrame { height: 200px; }
-  /* Barra de emotes (v7): fica acima dos controles de toque, para não
-     tapar o D-pad nem o PULAR. */
-  #emoteBar { bottom: 190px; padding: 6px; }
+  /* Barra de emotes (v7): desce para o rodapé quando abre (v17) e os
+     controles de toque somem enquanto ela está aberta (ver
+     body.emotes-open) — sem isso, ela cobria o painel do lounge e o
+     menu do xamã na parte de baixo do celular. */
+  #emoteBar { bottom: 12px; padding: 6px; }
   #emoteBar button { padding: 8px 8px; font-size: 14px; }
+}
+
+/* ---------- Tela baixa (celular virado na horizontal, v17) ----------
+   A largura é grande (844 px), então a regra de celular (max-width:
+   600 px) NÃO vale aqui — valem as regras de computador, que não cabem
+   numa tela de 390 px de altura: o menu do xamã passava da tela, o
+   lounge ficava com 30 px de altura e o mapa ficava cortado. Por isso
+   esta regra é por ALTURA, não por largura:
+   - o menu do xamã e o lounge rolam por dentro (nada passa da tela);
+   - o banner volta para a esquerda (não no meio, como no retrato);
+   - o joystick e o PULAR ficam juntos à esquerda, como no retrato;
+   - a câmera afasta para o mapa inteiro caber na altura (ver
+     camDistanceFactor em shared/physics.js, usado no game.js). */
+@media (max-height: 500px) {
+  #shamanMenu { top: 48px; bottom: auto; right: 10px; width: 230px; max-height: calc(100vh - 120px); overflow-y: auto; }
+  #lounge { top: 48px; left: auto; right: 10px; width: 380px; max-width: 92vw; max-height: calc(100vh - 120px); }
+  #banner { top: 48px; left: 12px; transform: none; max-width: 55vw; text-align: left; }
+  #touchControls { justify-content: flex-start; gap: 18px; bottom: 16px; }
+  #touchJump { width: 72px; height: 72px; font-size: 15px; }
+  #emoteBar { bottom: 12px; }
 }
